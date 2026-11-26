@@ -29,6 +29,9 @@ add_executable(Church-of-hopper
         src/camera/CameraControl.cpp
         include/camera/Frustum.h
         src/camera/Frustum.cpp
+        # 충돌 감지 추가
+        include/camera/Collision.h
+        src/camera/Collision.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE
