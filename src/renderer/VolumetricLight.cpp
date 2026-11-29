@@ -3,11 +3,19 @@
 //
 #include "../include/renderer/VolumetricLight.h"
 
+#include "camera/Camera.h"
+#include "camera/Camera.h"
+#include "camera/Camera.h"
+#include "camera/Camera.h"
+#include "camera/Camera.h"
+#include "camera/Camera.h"
+
 using namespace std;
+using namespace glm;
 
 VolumetricLight::VolumetricLight(const string& vertPath, const string& fragPath)
 :shader(vertPath,fragPath) {
-    const float vertices[] = {
+constexpr float vertices[] = {
         // Position    // UV
         -1.f, -1.f,     0.f, 0.f,
          1.f, -1.f,     1.f, 0.f,
@@ -43,7 +51,10 @@ VolumetricLight::~VolumetricLight() {
     glDeleteBuffers(1, &quadVBO);
 }
 
-void VolumetricLight::render(const GLuint sceneColorTexture, const GLuint sceneDepthTexture) const {
+void VolumetricLight::render(const GLuint sceneColorTexture, const GLuint sceneDepthTexture,
+    const mat4& inverseViewProjection, const vec3& cameraPos, const PointShadowMap& shadowMap,
+    const vec3& lightPos, const vec3& lightColor) const {
+
     glDisable(GL_DEPTH_TEST);
 
     shader.use();
@@ -55,6 +66,14 @@ void VolumetricLight::render(const GLuint sceneColorTexture, const GLuint sceneD
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, sceneDepthTexture);
     shader.setInt("sceneDepth", 3);
+
+    shader.setMat4("inverseViewProjection", inverseViewProjection);
+    shader.setVec3("cameraPos", cameraPos);
+
+    shader.setVec3("lightColor", lightColor);
+
+    shadowMap.bind();
+    shadowMap.applyUniforms(shader, lightPos);
 
     glBindVertexArray(quadVAO);
     glDrawArrays(GL_TRIANGLES, 0, 6);

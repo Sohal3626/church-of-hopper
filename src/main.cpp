@@ -60,16 +60,11 @@ void runScene(GLFWwindow* window) {
     Shader shader(vsPath, getPath("shaders/fshader.glsl"));
 
     const std::string glassShaderPath = getPath("shaders/glass.glsl");
-    std::optional<Shader> glass_shader;
-    std::optional<Mesh> stgl;
-    std::optional<Material> stgl_material;
-    if (std::filesystem::exists(glassShaderPath)) {
-        glass_shader.emplace(vsPath, glassShaderPath);
-        stgl.emplace(getPath("data/rose_window.obj"));
-        stgl_material.emplace(getPath("data/rose_window.mtl"));
-    } else {
-        std::cerr << "Skipping stained glass: missing " << glassShaderPath << '\n';
-    }
+    Shader glass_shader(vsPath, getPath("shaders/glass.glsl"));
+    Mesh stgl(getPath("data/rose_window.obj"));
+    Material stgl_material(getPath("data/rose_window.mtl"));
+
+    glm::vec3 lightColor = stgl_material.get("amber").emission;
 
     glfwSetWindowUserPointer(window, &camera);
 
@@ -123,13 +118,11 @@ void runScene(GLFWwindow* window) {
         shader.setVec3("viewPos", camera.getPosition());
         renderer.draw(gothic, gothic_materials, shader);
 
-        if (glass_shader) {
-            glass_shader->use();
-            glass_shader->setMat4("projection", projection);
-            glass_shader->setMat4("view", view);
-            glass_shader->setMat4("model", glassModel);
-            renderer.draw(*stgl, *stgl_material, *glass_shader);
-        }
+        glass_shader.use();
+        glass_shader.setMat4("projection", projection);
+        glass_shader.setMat4("view", view);
+        glass_shader.setMat4("model", glassModel);
+        renderer.draw(stgl, stgl_material, glass_shader);
 
         glm::mat4 grasshopperModel = glm::translate(glm::mat4(1.0f), glm::vec3(-2.5f, 1.3f, -1.0f));
         grasshopperModel = glm::rotate(grasshopperModel, glm::radians(-180.f), glm::vec3(.0f, 1.f, .0f));
@@ -141,20 +134,12 @@ void runScene(GLFWwindow* window) {
 
         renderer.endScene();
 
-        glViewport(0, 0, width, height);
-
-        volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth());
-
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, width, height);
 
-        glClearColor(0.0f, 0.0f, 1.0f, 1.0f); // 파란 배경
-        glClear(GL_COLOR_BUFFER_BIT);
-
-        volumetric.render(
-            renderer.getSceneColor(),
-            renderer.getSceneDepth()
-        );
+        const glm::mat4 inverseViewProjection = glm::inverse(projection * view);
+        volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth(), inverseViewProjection,
+            camera.getPosition(), shadowMap, lightPos, lightColor);
 
         glfwSwapBuffers(window);
         glfwPollEvents();

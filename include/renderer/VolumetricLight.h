@@ -7,6 +7,7 @@
 #include <string>
 #include <glad/glad.h>
 
+#include "renderer/ShadowMap.h"
 #include "Shader.h"
 
 class VolumetricLight {
@@ -16,8 +17,9 @@ public:
     VolumetricLight& operator=(const VolumetricLight& rhs) = delete;
 
     ~VolumetricLight();
-    void render(GLuint sceneColorTexture, GLuint sceneDepthTexture) const;
-
+    void render(GLuint sceneColorTexture, GLuint sceneDepthTexture, const glm::mat4& inverseViewProjection,
+        const glm::vec3& cameraPos, const PointShadowMap& shadowMap, const glm::vec3& lightPos,
+        const glm::vec3& lightColor) const;
 private:
     GLuint quadVBO = 0;
     GLuint quadVAO = 0;
