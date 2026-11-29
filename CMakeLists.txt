@@ -29,6 +29,12 @@ add_executable(Church-of-hopper
         src/camera/CameraControl.cpp
         include/camera/Frustum.h
         src/camera/Frustum.cpp
+        include/renderer/VolumetricLight.h
+        src/renderer/VolumetricLight.cpp
+        src/renderer/FrameBuffer.cpp
+        include/renderer/FrameBuffer.h
+        include/renderer/Compositer.h
+        src/renderer/Compositer.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE

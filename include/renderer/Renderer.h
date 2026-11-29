@@ -14,9 +14,11 @@
 
 #include <unordered_map>
 
+#include "FrameBuffer.h"
+
 class Renderer {
 public:
-    Renderer() = default;
+    Renderer(int width, int height) : sceneFramebuffer(width, height) {}
     ~Renderer();
 
     Renderer(const Renderer&) = delete;
@@ -27,7 +29,16 @@ public:
 
     Renderer(Renderer&&) = delete;
     Renderer& operator=(Renderer&&) = delete;
+
+    void beginScene() const;
+    void endScene() const;
+
+    [[nodiscard]] GLuint getSceneColor() const;
+    [[nodiscard]] GLuint getSceneDepth() const;
+
 private:
+    Framebuffer sceneFramebuffer;
+
     struct MeshBuffer {
         GLuint VAO = 0;
         GLuint VBO = 0;

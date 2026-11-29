@@ -17,6 +17,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
 #include "renderer/ShadowMap.h"
+#include "renderer/VolumetricLight.h"
 
 // 경로 맞춰주는 매크로
 #ifndef PROJECT_SOURCE_DIR
@@ -46,7 +47,7 @@ void runScene(GLFWwindow* window) {
     glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
     Camera camera;
-    Renderer renderer;
+    Renderer renderer(SCR_WIDTH, SCR_HEIGHT);
 
     Mesh grasshopper(getPath("data/grasshopper.obj"));
     Material grasshopper_material(getPath("data/grasshopper.mtl"));
@@ -87,6 +88,8 @@ void runScene(GLFWwindow* window) {
 
     shadowMap.applyUniforms(shader, lightPos);
 
+    VolumetricLight volumetric(getPath("shaders/volumetric.vert"), getPath("shaders/volumetric.frag"));
+
     while (!glfwWindowShouldClose(window)) {
         const auto currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
@@ -101,9 +104,8 @@ void runScene(GLFWwindow* window) {
             continue;
         }
 
-        glViewport(0, 0, width, height);
         glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        renderer.beginScene();
 
         const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
         const glm::mat4 projection = camera.getProjectionMatrix(aspectRatio);
@@ -131,6 +133,23 @@ void runScene(GLFWwindow* window) {
         shader.use();
         shader.setMat4("model", grasshopperModel);
         renderer.draw(grasshopper, grasshopper_material, shader);
+
+        renderer.endScene();
+
+        glViewport(0, 0, width, height);
+
+        volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth());
+
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, width, height);
+
+        glClearColor(0.0f, 0.0f, 1.0f, 1.0f); // 파란 배경
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        volumetric.render(
+            renderer.getSceneColor(),
+            renderer.getSceneDepth()
+        );
 
         glfwSwapBuffers(window);
         glfwPollEvents();

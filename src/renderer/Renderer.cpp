@@ -96,3 +96,25 @@ Renderer::~Renderer() {
         glDeleteBuffers(1, &EBO);
     }
 }
+
+void Renderer::beginScene() const {
+    sceneFramebuffer.bind();
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+
+    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+void Renderer::endScene() const {
+    sceneFramebuffer.unbind();
+}
+
+GLuint Renderer::getSceneColor() const {
+    return sceneFramebuffer.getColorTexture();
+}
+
+GLuint Renderer::getSceneDepth() const {
+    return sceneFramebuffer.getDepthTexture();
+}

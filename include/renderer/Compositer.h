@@ -1,0 +1,8 @@
+//
+// Created by Sohal03 on 26. 11. 19..
+//
+
+#ifndef CHURCH_OF_HOPPER_COMPOSITER_H
+#define CHURCH_OF_HOPPER_COMPOSITER_H
+
+#endif //CHURCH_OF_HOPPER_COMPOSITER_H
