@@ -43,7 +43,7 @@ GPU 리소스를 생성하므로 **OpenGL Context가 초기화된 이후** 생�
 glEnable(GL_DEPTH_TEST);
 glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);   // 큐브맵 면 경계 이음새 방지
 
-Renderer renderer;
+Renderer renderer(width, height);
 Mesh gothic(getPath("data/gothic.obj"));
 Shader shader(getPath("shaders/vshader.glsl"), getPath("shaders/fshader.glsl"));
 Shader depthShader(getPath("shaders/shadow_depth.vert"),
@@ -58,8 +58,11 @@ shadowMap.bind();                                                 // 2. 큐브�
 shadowMap.applyUniforms(shader, lightPos);                        // 3. 메인 셰이더 Uniform
 
 while (!glfwWindowShouldClose(window)) {
-    glViewport(0, 0, width, height);  // render() 이후 viewport를 반드시 복구
+    renderer.beginScene();
     // ... 일반 렌더링 (renderer.draw(gothic, materials, shader))
+    renderer.endScene();
+    glViewport(0, 0, width, height);
+    // ... Fullscreen 후처리 (volumetric.md 참조)
 }
 ```
 
@@ -116,6 +119,8 @@ FBO가 불완전하면 `std::runtime_error("Shadow map framebuffer is incomplete
 
 Uniform 이름은 `ShadowMap.cpp`에 고정되어 있습니다. 셰이더를 새로 만들거나 수정할 때 아래 이름을 그대로 써야 합니다.
 
+최신 GLSL 파일은 이번 개정에 첨부되지 않았습니다. 아래 GLSL의 깊이 저장식, bias 및 표면 가시성 정책은 기존 shadow 문서의 계약을 유지한 것이며, 현재 C++에서 확인되는 Uniform 및 큐브맵 설정과 구분합니다.
+
 ### depth 패스 (`shadow_depth.vert` / `shadow_depth.frag`)
 
 | Uniform | 타입 | 설정 주체 |
@@ -149,10 +154,14 @@ float referenceDepth = (distanceToLight - bias) / shadowFarPlane;
 float visibility = texture(shadowMap, vec4(fromLight, referenceDepth)); // 0 = 그림자, 1 = 밝음
 ```
 
-- 큐브맵은 `GL_COMPARE_REF_TO_TEXTURE` + `GL_LEQUAL` + `GL_LINEAR`로 설정되어 있어, `texture()`가 비교 결과(하드웨어 2×2 PCF)를 0~1로 돌려줍니다.
+- 큐브맵은 `GL_COMPARE_REF_TO_TEXTURE` + `GL_LEQUAL` + `GL_LINEAR`로 설정되어 있어, `texture()`가 비교 결과(하드웨어 비교 필터링)를 0~1로 돌려줍니다.
 - bias는 `max(0.045 * (1.0 - diffuseFactor), 0.012)`로 표면 기울기에 따라 달라집니다.
 - far plane 밖이거나 광원을 등진 면은 `visibility = 1.0`으로 처리합니다.
 - 메인 Vertex Shader가 출력하는 `FragPos`는 **월드 좌표**여야 합니다.
+
+### VolumetricLight 연동
+
+`VolumetricLight::render()`는 `bind()`와 `applyUniforms()`를 자체적으로 호출하여 동일한 Shadow Map을 사용합니다. 광원과 그림자 메시가 정적이면 Shadow Map은 한 번 생성한 뒤 재사용할 수 있습니다. `kShadowFarPlane`은 30이며 카메라 기준 Ray Marching 최대 거리와 별개입니다.
 
 ## 5. 내부 상수
 
@@ -177,14 +186,16 @@ float visibility = texture(shadowMap, vec4(fromLight, referenceDepth)); // 0 = �
 | +Z | ( 0, 0, 1) | (0, -1, 0) |
 | -Z | ( 0, 0,-1) | (0, -1, 0) |
 
-## 6. 텍스처 유닛 사용 현황
+## 6. 공통 텍스처 유닛 사용 현황
 
 | 유닛 | 사용처 |
 |---|---|
 | 0 | Renderer — `texture_diffuse` |
 | 1 | Shadow — `shadowMap` (큐브맵) |
+| 2 | VolumetricLight — `sceneColor` (2D) |
+| 3 | VolumetricLight — `sceneDepth` (2D) |
 
-새 텍스처를 추가할 때는 유닛 0, 1을 피해야 합니다.
+새 텍스처를 추가할 때는 유닛 0~3을 피해야 합니다.
 
 ## 7. 리소스 수명 관리
 
@@ -201,7 +212,9 @@ float visibility = texture(shadowMap, vec4(fromLight, referenceDepth)); // 0 = �
 - **정적 그림자입니다.** 광원이나 메시가 움직이면 매 프레임 `render()`를 다시 호출하고, 이후 viewport를 복구해야 합니다.
 - `drawDepth()`는 SubMesh/Material을 무시하고 전체 인덱스를 한 번에 그립니다. 투명도와 색은 반영되지 않습니다.
 - 스테인드글라스(`rose_window.obj`)는 현재 depth 패스에 포함되지 않습니다.
-- far plane(30)보다 먼 표면은 항상 밝게 처리됩니다. 장면이 커지면 `kShadowFarPlane`을 늘려야 합니다.
+- 기존 문서의 표면 셰이더는 far plane(30) 밖을 밝게 처리합니다. 볼류메트릭 셰이더의 범위 밖 정책은 GLSL에서 별도로 정합니다.
+- `render()`는 depth test 및 depth write 상태를 직접 설정하지 않습니다. 호출 전에 활성화해야 합니다. 이전 FBO와 viewport를 저장·복원하지 않습니다.
+- `GL_LINEAR` 비교 필터링의 정확한 구현은 GPU에 의존하므로 고정된 2×2 PCF 커널을 보장한다고 가정하지 않습니다.
 
 ## 9. 확장 방향
 
@@ -218,10 +231,10 @@ float visibility = texture(shadowMap, vec4(fromLight, referenceDepth)); // 0 = �
 이 문서를 프롬프트로 사용할 때 지켜야 할 규칙입니다.
 
 - 그림자 관련 코드는 `ShadowMap.h/.cpp`에만 작성하고 `main.cpp`에 FBO나 큐브맵 코드를 다시 넣지 않습니다.
-- main에서는 `render()` → `bind()` → `applyUniforms()` 순서로 호출만 합니다.
+- main에서는 `render()` → `bind()` → `applyUniforms()` 순서로 표면 셰이더를 준비합니다. 볼류메트릭 패스의 bind/applyUniforms는 해당 모듈 내부에서 수행합니다.
 - Uniform 이름(`shadowMap`, `shadowFarPlane`, `lightPos`, `model`, `lightViewProjection`)을 바꿀 때는 `ShadowMap.cpp`와 GLSL 파일을 함께 수정합니다.
 - `render()`의 `model`은 메인 패스에서 같은 메시에 쓰는 Model Matrix와 같아야 합니다. 다르면 그림자가 어긋납니다.
-- 텍스처 유닛 0, 1은 예약되어 있습니다.
+- 텍스처 유닛 0~3은 예약되어 있습니다.
 - `kCubeFaces`의 순서와 up 벡터는 수정하지 않습니다.
 
 ---

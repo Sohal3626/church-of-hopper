@@ -1,477 +1,157 @@
 # Renderer — OpenGL Rendering & Shader Management
 
-C++20과 OpenGL 4.1을 사용하는 메시 렌더링 모듈입니다.
-
-Renderer 모듈은 Resource 모듈에서 로드한 Mesh와 Material을 사용하여 GPU 리소스를 생성하고 화면에 렌더링하는 역할을 담당합니다.
-
-**호출자는 VAO, VBO, EBO를 직접 생성하거나 OpenGL Draw Call을 작성할 필요가 없습니다.**
+C++20 / OpenGL 4.1 기반 메시 렌더링 및 Scene Framebuffer 관리 모듈입니다. Resource 모듈에서 로드한 Mesh와 Material을 사용하며, 호출자는 메시의 VAO/VBO/EBO나 Draw Call을 직접 관리하지 않습니다.
 
 ## 1. 프로젝트 구성
 
-```text
-include/
-└── renderer/
-    ├── Renderer.h
-    └── Shader.h
+| 파일 (`include/renderer/`, `src/renderer/`) | 역할 |
+|---|---|
+| `Renderer.h/.cpp` | 메시 GPU 버퍼 캐시, Draw Call, Scene 패스 관리 |
+| `Shader.h/.cpp` | GLSL 프로그램 컴파일·링크 및 Uniform 설정 |
+| `FrameBuffer.h/.cpp` | Color/Depth attachment 관리 (클래스명 `Framebuffer`) |
+| `ShadowMap.h/.cpp` | 점광원 그림자 맵 (`shadow.md` 참조) |
+| `VolumetricLight.h/.cpp` | Fullscreen 후처리 (`volumetric.md` 참조) |
+| `Compositer.h/.cpp` | 현재 빈 구현; 공개 API 없음 |
 
-src/
-└── renderer/
-    ├── Renderer.cpp
-    └── Shader.cpp
-```
+의존성: GLAD, GLM, Resource 모듈(Mesh, Material, Texture). 구현 파일은 빌드 대상에 포함해야 합니다. GPU 객체 생성·사용·해제는 유효한 OpenGL Context에서 수행합니다.
 
-### 의존성
-
-- C++20
-- OpenGL 4.1
-- GLAD — OpenGL 함수 로딩
-- GLM — 행렬 및 벡터 자료형
-- Resource 모듈 — Mesh, Material, Texture
-
-`Renderer.cpp`와 `Shader.cpp`는 프로젝트 빌드 대상에 포함되어야 합니다.
-
-GPU 리소스를 생성하거나 사용하는 작업에는 유효한 OpenGL Context가 필요합니다.
-
-## 2. 기본 사용법
-
-### 객체 생성
+## 2. Renderer 공개 API
 
 ```cpp
-#include "renderer/Renderer.h"
-#include "renderer/Shader.h"
-#include "resource/Mesh.h"
-#include "resource/Material.h"
-
-Mesh gothic("data/gothic.obj");
-Material materials("data/gothic.mtl");
-
-Shader shader(vertexShaderPath, fragmentShaderPath);
-Renderer renderer;
-```
-
-Shader와 Renderer는 OpenGL Context가 초기화된 이후 생성하고 사용해야 합니다.
-
-### 메시 렌더링
-
-```cpp
-renderer.draw(gothic, materials, shader);
-```
-
-`draw()`는 필요한 GPU 버퍼와 텍스처를 내부에서 준비합니다.
-
-Mesh나 Material을 GPU에 미리 업로드하기 위한 별도의 호출은 필요하지 않습니다.
-
-## 3. Renderer
-
-Renderer 클래스는 Mesh별 GPU 버퍼를 생성하고 관리하며 실제 Draw Call을 수행합니다.
-
-### 공개 API
-
-```cpp
-Renderer();
+Renderer(int width, int height);
 ~Renderer();
-
 void draw(const Mesh& mesh, Material& materials, const Shader& shader);
+void drawDepth(const Mesh& mesh);
+void beginScene() const;
+void endScene() const;
+GLuint getSceneColor() const;
+GLuint getSceneDepth() const;
 ```
 
-| 함수 | 설명 |
+복사 및 이동은 금지됩니다. 기본 생성자는 없습니다. 생성 시 내부 `Framebuffer sceneFramebuffer`를 지정한 크기로 생성합니다.
+
+| 함수 | 동작 |
 |---|---|
-| `Renderer()` | Renderer 객체 생성 |
-| `~Renderer()` | 관리 중인 GPU 메시 버퍼 해제 |
-| `draw()` | Mesh와 Material을 지정한 Shader로 렌더링 |
+| `draw()` | 재질별 SubMesh 렌더링, 필요한 GPU 리소스 자동 준비 |
+| `drawDepth()` | 전체 인덱스를 한 번에 렌더링; Material 무시 |
+| `beginScene()` | Scene FBO 바인딩, viewport 설정, depth test/write 활성화, Color/Depth clear |
+| `endScene()` | 기본 FBO(0) 바인딩; viewport 복원 없음 |
+| `getSceneColor()` | Scene Color texture ID 반환 |
+| `getSceneDepth()` | Scene Depth texture ID 반환 |
 
-Renderer는 복사와 이동을 허용하지 않습니다.
+`draw()`와 `drawDepth()`는 현재 바인딩된 FBO에 그립니다. `draw()` 자체는 Scene FBO를 바인딩하지 않습니다. `drawDepth()`는 Shader를 활성화하거나 Uniform을 설정하지 않으므로 호출자가 준비합니다.
 
-### draw()
+## 3. 메시 GPU 버퍼 및 SubMesh
 
-```cpp
-void draw(const Mesh& mesh, Material& materials, const Shader& shader);
-```
+`upload()`는 private 함수입니다. Mesh 주소를 키로 `std::unordered_map<const Mesh*, MeshBuffer>`에 VAO/VBO/EBO를 저장합니다. 최초 사용 시 `GL_STATIC_DRAW`로 업로드하고 이후 재사용합니다. `drawDepth()`에서도 같은 캐시를 사용합니다.
 
-| 인자 | 설명 |
-|---|---|
-| `mesh` | 렌더링할 Mesh |
-| `materials` | Mesh에 적용할 Material |
-| `shader` | 렌더링에 사용할 Shader 프로그램 |
-
-`materials`는 GPU 텍스처 업로드가 필요하므로 변경 가능한 참조로 전달합니다.
-
-### 내부 처리 순서
-
-`draw()`는 다음 작업을 수행합니다.
-
-1. Mesh의 GPU 업로드 여부 확인
-2. 업로드되지 않았다면 VAO/VBO/EBO 생성
-3. Material이 관리하는 Texture 업로드
-4. Shader 프로그램 활성화
-5. VAO 바인딩
-6. SubMesh별 Material 조회
-7. Texture 및 Uniform 설정
-8. `glDrawElements()` 호출
-9. VAO 바인딩 해제
-
-Texture 업로드에 실패하면 `std::runtime_error`를 발생시킵니다.
-
-## 4. Mesh GPU 버퍼 관리
-
-Renderer는 Mesh 하나당 다음 OpenGL 객체를 관리합니다.
-
-| 객체 | 역할 |
-|---|---|
-| VAO | 정점 속성 설정 저장 |
-| VBO | 정점 데이터 저장 |
-| EBO | 인덱스 데이터 저장 |
-
-내부 자료구조:
-
-```cpp
-struct MeshBuffer {
-    GLuint VAO = 0;
-    GLuint VBO = 0;
-    GLuint EBO = 0;
-};
-
-std::unordered_map<const Mesh*, MeshBuffer> meshBuffers;
-```
-
-Mesh 객체의 주소를 키로 사용하여 해당 Mesh의 GPU 버퍼를 관리합니다.
-
-### 자동 업로드
-
-```cpp
-renderer.draw(mesh, materials, shader);
-```
-
-최초 호출 시 Renderer는 `upload()`를 통해 GPU 버퍼를 생성합니다.
-
-동일한 Mesh를 다시 그릴 때는 이미 생성된 GPU 버퍼를 재사용합니다.
-
-```cpp
-void upload(const Mesh& mesh);
-```
-
-`upload()`는 Renderer의 private 함수이므로 외부에서 직접 호출할 수 없습니다.
-
-### 정점 속성
-
-현재 Renderer는 다음 속성을 사용합니다.
-
-| Location | Vertex 멤버 | 자료형 |
+| Attribute location | 멤버 | 구성 |
 |---|---|---|
-| 0 | `position` | `vec4` |
-| 1 | `normal` | `vec4` |
-| 2 | `texCoord` | `vec2` |
+| 0 | `position` | float 4개 |
+| 1 | `normal` | float 4개 |
+| 2 | `texCoord` | float 2개 |
 
-각 속성의 메모리 오프셋은 `offsetof()`를 사용하여 계산합니다.
+Stride는 `sizeof(Vertex)`, offset은 `offsetof(Vertex, ...)`입니다. EBO는 `uint32_t` 인덱스를 사용합니다.
 
-**Vertex Shader의 입력 Location 및 자료형과 일치해야 합니다.**
+`draw()`는 `materials.uploadTextures()`를 호출하며 실패 시 `std::runtime_error`를 던집니다. Shader를 활성화한 후 SubMesh별로 `materials.get(mtlName)`을 호출하고, 재질 및 텍스처 Uniform을 설정한 뒤 `glDrawElements(GL_TRIANGLES, ...)`를 실행합니다. `indexStart`는 인덱스 번호이므로 바이트 오프셋은 `indexStart * sizeof(uint32_t)`입니다.
 
-## 5. SubMesh 렌더링
+## 4. Material Uniform 계약
 
-하나의 Mesh는 여러 SubMesh를 포함할 수 있습니다.
+| Uniform | 타입 | 값 |
+|---|---|---|
+| `texture_diffuse` | sampler2D | 유닛 0 |
+| `useTexture` | bool | 텍스처 존재 여부 |
+| `material.ambient` | vec3 | `mat.ambient` (Ka) |
+| `material.diffuse` | vec3 | `mat.diffuse` (Kd) |
+| `material.specular` | vec3 | `mat.specular` (Ks) |
+| `material.emission` | vec3 | `mat.emission` (Ke) |
+| `material.shininess` | float | `mat.shininess` |
+| `material.dissolve` | float | `mat.dissolve` |
+| `material.opticalDensity` | float | `mat.opticalDensity` |
+| `material.illumination` | int | `mat.illumination` |
 
-Renderer는 각 SubMesh를 순회하면서 재질과 텍스처를 적용합니다.
+텍스처가 없으면 유닛 0의 2D 텍스처를 해제하고 `useTexture=false`로 설정합니다. Model/View/Projection, 카메라 위치, 조명 및 그림자 Uniform은 호출자 또는 별도 모듈의 책임입니다. 모든 Shader가 모든 Material Uniform을 사용해야 하는 것은 아닙니다.
 
-```cpp
-for (const auto& [indexStart, indexCount, mtlName] : mesh.subMeshes) {
-    const material& mat = materials.get(mtlName);
-
-    // 재질 및 텍스처 적용
-    // Draw Call
-}
-```
-
-### 재질 조회
-
-각 SubMesh의 `mtlName`을 사용하여 Material에서 해당 재질을 조회합니다.
-
-```cpp
-const material& mat = materials.get(mtlName);
-```
-
-재질이 존재하지 않으면 `Material::get()`이 제공하는 기본 재질을 사용합니다.
-
-### Texture 바인딩
-
-현재 구현에서는 확산 반사 텍스처를 텍스처 유닛 0에 바인딩합니다.
+## 5. Framebuffer
 
 ```cpp
-if (mat.texture) {
-    mat.texture->bind(0);
-    shader.setBool("useTexture", true);
-} else {
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    shader.setBool("useTexture", false);
-}
+Framebuffer(int width, int height);
+~Framebuffer();
+void bind() const;
+void unbind() const;
+GLuint getColorTexture() const;
+GLuint getDepthTexture() const;
 ```
 
-### Draw Call
+| Attachment | 내부 포맷 | Filter | Wrap |
+|---|---|---|---|
+| `GL_COLOR_ATTACHMENT0` | `GL_RGBA16F` | `GL_LINEAR` | `GL_CLAMP_TO_EDGE` |
+| `GL_DEPTH_ATTACHMENT` | `GL_DEPTH_COMPONENT24` | `GL_NEAREST` | `GL_CLAMP_TO_EDGE` |
 
-SubMesh의 인덱스 범위를 사용하여 `glDrawElements()`를 호출합니다.
+두 attachment 모두 `GL_TEXTURE_2D`이며 생성 시 데이터는 `nullptr`입니다. FBO 완전성을 검사하고 실패 시 `Framebuffer is incomplete` 예외를 던집니다. 정상 생성 완료 시 FBO 0으로 돌아갑니다. `bind()`는 저장된 width/height로 viewport를 설정하고 `unbind()`는 FBO 0을 바인딩합니다. 텍스처 ID 반환 함수는 소유권을 이전하지 않습니다.
 
-```cpp
-const auto offset = static_cast<uintptr_t>(indexStart) * sizeof(uint32_t);
-
-glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indexCount),
-               GL_UNSIGNED_INT, reinterpret_cast<const void*>(offset));
-```
-
-`indexStart`는 인덱스 번호이므로 EBO의 바이트 오프셋으로 변환해야 합니다.
+현재 `beginScene()`은 `glClearColor(1, 0, 0, 1)`로 빨간색을 지정합니다. 따라서 main에서 그 전에 설정한 clear color는 덮어쓰입니다. 해상도 변경 API는 없으며 창 크기가 바뀌어도 attachment는 자동으로 재할당되지 않습니다. Retina/HiDPI 환경에서도 실제 framebuffer 크기를 고려해야 합니다.
 
 ## 6. Shader
 
-Shader 클래스는 Vertex Shader 및 Fragment Shader 파일을 읽어 OpenGL Shader Program을 생성하고 관리합니다.
-
-### Shader 생성
-
-```cpp
-Shader shader("shaders/vshader.glsl", "shaders/fshader.glsl");
-```
-
-생성자:
-
 ```cpp
 Shader(const std::string& vertexPath, const std::string& fragmentPath);
+~Shader();
+void use() const;
+void setBool(const std::string& name, bool value) const;
+void setInt(const std::string& name, int value) const;
+void setFloat(const std::string& name, float value) const;
+void setVec3(const std::string& name, const glm::vec3& value) const;
+void setMat4(const std::string& name, const glm::mat4& value) const;
 ```
 
-Shader 파일 경로는 현재 작업 디렉터리를 기준으로 해석됩니다.
+파일을 읽고 Vertex/Fragment Shader를 컴파일한 뒤 프로그램을 링크합니다. 컴파일 실패 로그는 stderr에 출력하며 생성자는 예외를 던집니다. 링크 실패 시 로그를 포함한 예외를 던집니다. 링크 이후 개별 Shader 객체를 삭제하고 소멸자에서 프로그램을 삭제합니다. 복사는 금지됩니다.
 
-프로젝트의 `getPath()`를 사용하면 프로젝트 소스 디렉터리를 기준으로 경로를 구성할 수 있습니다.
+Uniform setter는 매번 `glGetUniformLocation()`을 호출하며 위치를 캐싱하지 않습니다. `use()`로 프로그램을 활성화한 후 호출해야 합니다. 존재하지 않거나 최적화된 Uniform의 location(-1)은 별도로 검사하지 않습니다. `setMat4()`는 `GL_FALSE`로 전달합니다.
 
-### Shader 활성화
+## 7. 통합 렌더링 순서
 
-```cpp
-shader.use();
-```
-
-`use()`는 해당 Shader Program을 현재 렌더링에 사용할 프로그램으로 활성화합니다.
-
-### Uniform 설정
-
-Shader 클래스는 다음 Uniform 설정 함수를 제공합니다.
-
-| 함수 | 값의 자료형 |
-|---|---|
-| `setBool(name, value)` | `bool` |
-| `setInt(name, value)` | `int` |
-| `setFloat(name, value)` | `float` |
-| `setVec3(name, value)` | `glm::vec3` |
-| `setMat4(name, value)` | `glm::mat4` |
-
-사용 예시:
+아래는 공개 API 호출 예시입니다. GLFW/GLAD 초기화, 카메라 입력, 리소스 로딩과 창 최소화 처리는 생략합니다. `width`, `height`는 현재 출력 framebuffer 크기이며, Renderer 생성 크기와 별도로 관리합니다.
 
 ```cpp
-shader.use();
+Renderer renderer(width, height);
+Shader shader(vertexPath, fragmentPath);
+Shader depthShader(shadowVertPath, shadowFragPath);
+PointShadowMap shadowMap;
+VolumetricLight volumetric(volumetricVertPath, volumetricFragPath);
 
+shadowMap.render(renderer, gothic, model, lightPos, depthShader);
+shadowMap.bind();
+shadowMap.applyUniforms(shader, lightPos);
+
+// 매 프레임: projection, view, cameraPos 갱신 후
+renderer.beginScene();
+shader.use();
 shader.setMat4("projection", projection);
 shader.setMat4("view", view);
 shader.setMat4("model", model);
+shader.setVec3("viewPos", cameraPos);
+renderer.draw(gothic, gothic_materials, shader);
+// 다른 장면 메시 렌더링
+renderer.endScene();
 
-shader.setVec3("lightPos", glm::vec3(5.0f));
-shader.setVec3("viewPos", camera.getPosition());
+glViewport(0, 0, width, height);
+const glm::mat4 inverseViewProjection = glm::inverse(projection * view);
+volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth(), inverseViewProjection, cameraPos, shadowMap, lightPos, lightColor);
+glfwSwapBuffers(window);
 ```
 
-Uniform 이름은 GLSL 파일에 선언된 이름과 일치해야 합니다.
+Scene FBO에 그린 결과는 자동으로 화면에 복사되지 않습니다. 현재 제공된 구현에서는 VolumetricLight의 Fullscreen Quad가 출력 패스를 수행합니다. 별도의 효과 OFF/bypass API는 없습니다.
 
-Uniform을 설정할 때는 해당 Shader Program이 활성화된 상태여야 합니다.
+## 8. 수명 및 제약
 
-## 7. Renderer에서 사용하는 Uniform
+- Renderer는 메시 GPU 버퍼 및 Scene Framebuffer를 소유합니다. 개별 메시 캐시 제거 또는 갱신 API는 없습니다. Mesh의 주소와 데이터는 캐시 사용 기간 동안 안정적으로 유지합니다.
+- `draw()`는 SubMesh가 비어 있으면 그리지 않지만 `drawDepth()`는 전체 인덱스를 사용합니다.
+- Framebuffer, Shader, Renderer, PointShadowMap, VolumetricLight는 Context 파괴 전에 소멸해야 합니다.
+- 각 패스는 일부 OpenGL 상태를 변경하며 전체 상태를 저장·복구하지 않습니다. Shadow/Volumetric 문서의 상태 계약을 함께 확인합니다.
+- Framebuffer 생성 실패 경로에는 생성한 GL 객체를 명시적으로 정리하는 코드가 없습니다.
+- `Compositer`는 빈 헤더/소스만 존재하며 합성 전용 클래스는 구현되지 않았습니다.
 
-현재 Renderer 구현은 다음 Uniform을 설정합니다.
+## 9. 협업 지침
 
-| Uniform | 설명 |
-|---|---|
-| `texture_diffuse` | 확산 반사 텍스처의 샘플러 유닛 (0) |
-| `useTexture` | 텍스처 사용 여부 |
-| `material.diffuse` | 재질의 확산 반사 색상 |
-
-해당 Uniform은 GLSL에서 실제로 선언하고 사용해야 합니다.
-
-예시 Fragment Shader 인터페이스:
-
-```glsl
-#version 410 core
-
-struct Material {
-    vec3 diffuse;
-};
-
-uniform Material material;
-uniform sampler2D texture_diffuse;
-uniform bool useTexture;
-```
-
-위 코드는 Uniform 선언 예시이며 완전한 Fragment Shader는 아닙니다.
-
-### 호출자가 설정할 Uniform
-
-현재 Renderer는 다음 값을 자동으로 계산하지 않습니다.
-
-- Model Matrix
-- View Matrix
-- Projection Matrix
-- 카메라 위치
-- 조명 위치
-
-따라서 렌더링 전에 호출자가 필요한 Uniform을 설정해야 합니다.
-
-## 8. 기본 렌더링 루프
-
-```cpp
-// OpenGL 및 GLAD 초기화 완료
-
-{
-    Camera camera;
-    Renderer renderer;
-
-    Mesh gothic(getPath("data/gothic.obj"));
-    Material materials(getPath("data/gothic.mtl"));
-
-    Shader shader(vertexShaderPath, fragmentShaderPath);
-    glm::mat4 model(1.0f);
-
-    while (!glfwWindowShouldClose(window)) {
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-        const glm::mat4 projection = glm::perspective(
-            glm::radians(camera.getFov()),
-            static_cast<float>(SCR_WIDTH) / SCR_HEIGHT,
-            0.1f, 100.0f
-        );
-
-        const glm::mat4 view = camera.getViewMatrix();
-
-        shader.use();
-
-        shader.setMat4("projection", projection);
-        shader.setMat4("view", view);
-        shader.setMat4("model", model);
-
-        shader.setVec3("lightPos", glm::vec3(5.0f));
-        shader.setVec3("viewPos", camera.getPosition());
-
-        renderer.draw(gothic, materials, shader);
-
-        glfwSwapBuffers(window);
-        glfwPollEvents();
-    }
-}
-
-// GPU 리소스 해제 후 OpenGL 종료
-glfwDestroyWindow(window);
-glfwTerminate();
-```
-
-이 예시는 기본 렌더링 흐름을 설명하며 GLFW 초기화, 콜백 등록, 입력 처리 및 `glEnable(GL_DEPTH_TEST)` 등의 설정은 생략했습니다.
-
-## 9. 리소스 수명 관리
-
-Renderer와 Shader는 OpenGL GPU 리소스를 소유합니다.
-
-| 클래스 | 소유 리소스 |
-|---|---|
-| Renderer | VAO, VBO, EBO |
-| Shader | Shader Program |
-| Texture | OpenGL Texture 및 CPU 이미지 데이터 |
-
-각 객체의 소멸자가 GPU 리소스를 해제합니다.
-
-**GPU 리소스를 소유하는 객체는 OpenGL Context가 파괴되기 전에 소멸해야 합니다.**
-
-```cpp
-{
-    Renderer renderer;
-    Shader shader(vertexPath, fragmentPath);
-    Material materials(mtlPath);
-
-    // 렌더링
-}
-
-// GPU 리소스 소멸 완료
-glfwDestroyWindow(window);
-glfwTerminate();
-```
-
-Renderer는 복사 및 이동이 금지되어 있으므로 하나의 Renderer가 자신이 생성한 GPU 버퍼를 소유합니다.
-
-## 10. 제약 및 주의사항
-
-### Mesh 캐시
-
-현재 Renderer는 Mesh 객체의 주소를 캐시 키로 사용합니다.
-
-따라서 다음 사항에 주의해야 합니다.
-
-- GPU에 업로드한 Mesh를 이동하거나 파괴하면 캐시 키가 유효하지 않을 수 있습니다.
-- Mesh의 정점 또는 인덱스 데이터를 변경해도 GPU 버퍼는 자동으로 갱신되지 않습니다.
-- 개별 Mesh의 GPU 버퍼를 명시적으로 제거하는 공개 API는 없습니다.
-- Renderer는 GPU 버퍼가 필요할 때 생성하지만, 현재 구조에서는 소멸 시 전체 버퍼를 해제합니다.
-
-### SubMesh
-
-현재 구현은 `mesh.subMeshes`를 순회하며 그리기 때문에, 목록이 비어 있으면 Draw Call을 수행하지 않습니다.
-
-### Material
-
-현재 Renderer는 SubMesh의 `mtlName`을 기준으로 재질을 선택합니다.
-
-재질 이름이 일치하지 않으면 기본 재질이 반환됩니다.
-
-`Material::uploadTextures()`는 렌더링 중 호출되며, 현재 Texture 구현은 최초 GPU 업로드 후 재전송을 생략합니다.
-
-### Shader
-
-- Shader 파일은 실행 시 접근 가능한 경로에 있어야 합니다.
-- GLSL의 Uniform 이름은 C++ 코드와 일치해야 합니다.
-- Shader 프로그램은 유효한 OpenGL Context 안에서 생성 및 사용해야 합니다.
-
-### OpenGL 상태
-
-Renderer는 렌더링에 필요한 일부 OpenGL 상태를 변경합니다.
-
-현재 구현이 모든 OpenGL 상태를 호출 전 상태로 복원하는 것은 아닙니다.
-
-다른 렌더링 코드와 함께 사용할 경우 텍스처 유닛 및 Shader 프로그램 등의 상태를 고려해야 합니다.
-
-## 11. 향후 확장
-
-프로젝트 요구사항에 따라 다음 기능을 추가할 수 있습니다.
-
-- Scene 관리 인터페이스
-- 모델별 Transform 관리
-- Runtime Material Switching
-- Colored Shadow Mapping
-- Volumetric Ray Marching
-- GPU 버퍼 업데이트 및 개별 해제
-- 다중 렌더링 패스 지원
-
-이 기능들은 현재 공개 API에 포함되어 있지 않습니다.
-
-## 12. 협업 시 사용 지침
-
-기본적인 메시 렌더링에 필요한 호출은 다음과 같습니다.
-
-```cpp
-Mesh mesh(objPath);
-Material materials(mtlPath);
-Shader shader(vertexPath, fragmentPath);
-
-Renderer renderer;
-
-renderer.draw(mesh, materials, shader);
-```
-
-GPU 버퍼 생성, SubMesh 렌더링 및 GPU 리소스 해제를 직접 구현할 필요는 없습니다.
-
-모델을 추가하거나 렌더링할 때 Renderer의 내부 구현을 수정하지 말고 공개 API를 사용해 주세요.
-
----
-
-**모듈별 책임 요약**
-
-- **Resource:** OBJ/MTL/Texture 로딩 및 Texture GPU 관리
-- **Renderer:** Mesh GPU 버퍼 관리 및 Draw Call
-- **Shader:** GLSL 프로그램 생성 및 Uniform 설정
-- **Camera:** 카메라 위치, 방향 및 View Matrix 계산
-- **CamInput:** GLFW 입력을 Camera에 전달
+main에서는 공개 API와 패스 순서를 관리하고 VAO/FBO 생성 로직을 중복 구현하지 않습니다. Material Uniform 이름을 바꿀 때는 Renderer와 GLSL을 함께 변경합니다. 새 텍스처 유닛은 `shadow.md`의 공통 예약표를 확인합니다. 현재 구현과 향후 Transmission Map은 구분합니다.
