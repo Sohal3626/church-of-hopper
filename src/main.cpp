@@ -12,6 +12,7 @@
 
 #include "camera/Camera.h"
 #include "camera/CameraControl.h"
+#include "camera/Collision.h"
 #include "../include/resource/Mesh.h"
 #include "../include/resource/Material.h"
 #include "renderer/Renderer.h"
@@ -90,12 +91,16 @@ void runScene(GLFWwindow* window) {
 
     VolumetricLight volumetric(getPath("shaders/volumetric.vert"), getPath("shaders/volumetric.frag"));
 
+    MeshCollider collider;
+    collider.build(gothic, model);
+    camera.setPosition(collider.resolveMovement(camera.getPosition(), camera.getPosition(), 0.0f));
+
     while (!glfwWindowShouldClose(window)) {
         const auto currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
 
-        processInput(window, camera, deltaTime);
+        processInput(window, camera, collider, deltaTime);
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);

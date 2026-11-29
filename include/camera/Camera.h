@@ -20,9 +20,9 @@ class Camera {
     float pitch = 0.0f;
     float fov = 45.0f;
 
-    glm::vec3 position{0.0f, 1.5f, -0.5f};
-    glm::vec3 front{0.0f, 0.0f, -1.0f};
-    glm::vec3 up{0.0f, 1.0f, 0.0f};
+    glm::vec3 position{ 0.0f, 1.5f, -0.5f };
+    glm::vec3 front{ 0.0f, 0.0f, -1.0f };
+    glm::vec3 up{ 0.0f, 1.0f, 0.0f };
 
     float mouseSensitivity = 0.1f;
     float moveSpeed = 5.0f;
@@ -35,6 +35,7 @@ public:
         return glm::perspective(glm::radians(fov), aspectRatio, .1f, 100.f);
     }
     [[nodiscard]] glm::vec3 getPosition() const { return position; }
+    void setPosition(const glm::vec3& newPos) { position = newPos; } // 충돌 보정된 위치 반영
     [[nodiscard]] float getFov() const { return fov; }
 };
 

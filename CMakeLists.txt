@@ -29,6 +29,8 @@ add_executable(Church-of-hopper
         src/camera/CameraControl.cpp
         include/camera/Frustum.h
         src/camera/Frustum.cpp
+        include/camera/Collision.h
+        src/camera/Collision.cpp
         include/renderer/VolumetricLight.h
         src/renderer/VolumetricLight.cpp
         src/renderer/FrameBuffer.cpp
