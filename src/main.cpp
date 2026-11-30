@@ -53,7 +53,9 @@ void runScene(GLFWwindow* window) {
     Mesh grasshopper(getPath("data/grasshopper.obj"));
     Material grasshopper_material(getPath("data/grasshopper.mtl"));
 
-    Mesh gothic(getPath("data/gothic.obj"));
+    // 원본 장미창(창살+유리 188개 부품)을 뺀 성당. 그 자리에 rose_window.obj가 들어간다.
+    // 원본 창이 남아 있으면 depth 패스에서 창 바깥 광원의 빛을 막는다. (docs/color_shadow.md)
+    Mesh gothic(getPath("data/gothic_no_window.obj"));
     Material gothic_materials(getPath("data/gothic.mtl"));
 
     const std::string vsPath = getPath("shaders/vshader.glsl");
@@ -64,14 +66,23 @@ void runScene(GLFWwindow* window) {
     Mesh stgl(getPath("data/rose_window.obj"));
     Material stgl_material(getPath("data/rose_window.mtl"));
 
-    glm::vec3 lightColor = stgl_material.get("amber").emission;
-
     glfwSetWindowUserPointer(window, &camera);
 
     constexpr glm::mat4 model(1.0f);
-    constexpr glm::vec3 lightPos{-4.0f, 5.35f, -0.46f};
 
-    auto glassModel = glm::translate(glm::mat4(1.0f), glm::vec3(-4.0f, 5.35f, -0.46f));
+    // --- Coloured Shadow Mapping 조명 설정 (docs/color_shadow.md) ---
+    // 장미창 중심 = 성당 벽 구멍의 중심. 유리 메시(glassModel)를 여기에 배치한다.
+    constexpr glm::vec3 roseWindowCenter{-4.0f, 5.35f, -0.46f};
+    // 광원은 장미창 바깥(벽 뒤, 약간 위)에 둔다. 벽이 다른 방향을 막으므로
+    // 성당 안에는 장미창을 통과한 빛만 들어온다. 카메라는 충돌 감지로 밖에 나갈 수 없다.
+    //  - x를 창(-4.0)에 가깝게 하면 바닥 무늬가 커지고, 멀게 하면 작아진다.
+    //  - y를 높이면 무늬가 창 쪽(제단 방향) 바닥으로 내려온다.
+    constexpr glm::vec3 lightPos{-5.0f, 7.0f, -0.46f};
+    constexpr glm::vec3 lightColor{1.0f, 0.95f, 0.85f};  // 유리를 지나기 전의 햇빛 색
+    constexpr float lightIntensity = 1.5f;              // 바닥 색 그림자 + 유리 밝기
+    constexpr float volumetricStrength = 0.6f;          // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
+
+    auto glassModel = glm::translate(glm::mat4(1.0f), roseWindowCenter);
     glassModel = glm::rotate(glassModel, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     glassModel = glm::scale(glassModel, glm::vec3(1.2f, 1.2f, 1.2f));
 
@@ -80,9 +91,23 @@ void runScene(GLFWwindow* window) {
     PointShadowMap shadowMap;
     // The light and its caster are static, so the depth pass runs once.
     shadowMap.render(renderer, gothic, model, lightPos, depthShader);
+
+    // Coloured Shadow Mapping: 유리만 투과색 큐브맵에 렌더링한다. (역시 정적이므로 1회)
+    // 유리는 위 depth 패스에 넣지 않는다. 넣으면 유리 뒤가 전부 그림자가 된다.
+    const Shader glassShadowShader(getPath("shaders/shadow_depth.vert"),
+                                   getPath("shaders/shadow_glass.frag"));
+    shadowMap.renderTransmission(renderer, stgl, stgl_material, glassModel, lightPos,
+                                 glassShadowShader);
     shadowMap.bind();
 
     shadowMap.applyUniforms(shader, lightPos);
+    shader.setVec3("lightColor", lightColor);
+    shader.setFloat("lightIntensity", lightIntensity);
+
+    glass_shader.use();
+    glass_shader.setVec3("lightColor", lightColor);
+    glass_shader.setFloat("lightIntensity", lightIntensity);
+    glass_shader.setFloat("glassTransmittance", PointShadowMap::kGlassTransmittance);
 
     VolumetricLight volumetric(getPath("shaders/volumetric.vert"), getPath("shaders/volumetric.frag"));
 
@@ -139,7 +164,7 @@ void runScene(GLFWwindow* window) {
 
         const glm::mat4 inverseViewProjection = glm::inverse(projection * view);
         volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth(), inverseViewProjection,
-            camera.getPosition(), shadowMap, lightPos, lightColor);
+            camera.getPosition(), shadowMap, lightPos, lightColor * volumetricStrength);
 
         glfwSwapBuffers(window);
         glfwPollEvents();

@@ -13,6 +13,10 @@ uniform vec3 lightPos;
 uniform float shadowFarPlane;
 uniform vec3 lightColor;
 
+// Coloured Shadow Mapping (docs/color_shadow.md): set by PointShadowMap::bind()/applyUniforms()
+uniform samplerCube transmissionMap;  // unit 4: RGB = tau * Kd, A = distance(light, glass) / far
+uniform int useTransmission;          // 0: plain lightColor shafts (previous behaviour)
+
 const int STEP_COUNT = 128;
 const float SCATTERING = 1.00;
 const float EXTINCTION = 0.2;
@@ -33,6 +37,21 @@ float getVisibility(vec3 position) {
 
     float depth = distanceToLight / shadowFarPlane;
     return texture(shadowMap, vec4(lightToSample, depth - 0.001));
+}
+
+// Colour of the glass the light passed through before reaching this air sample
+// (same rule as lightTransmittance() in fshader.glsl)
+vec3 getGlassTransmittance(vec3 lightToSample, float distanceToLight) {
+    if (useTransmission == 0)
+        return vec3(1.0);
+
+    // Called inside the march loop (non-uniform control flow): sample mip 0 explicitly.
+    vec4 glass = textureLod(transmissionMap, lightToSample, 0.0);
+    if (glass.a <= 0.0)
+        return vec3(0.0);   // no glass in this direction
+    if (distanceToLight / shadowFarPlane <= glass.a)
+        return vec3(1.0);   // sample is between light and glass
+    return glass.rgb;       // light that passed the glass
 }
 
 void main() {
@@ -57,7 +76,12 @@ void main() {
         float distanceToLight = length(samplePos - lightPos);
         float attenuation = 1.0 / (1.0 + 0.05 * distanceToLight * distanceToLight);
 
-        scattering += lightColor * visibility * attenuation * SCATTERING * transmittance * stepSize;
+        // Only lit samples look up the glass colour (skip samples in shadow)
+        vec3 glassColor = visibility > 0.0
+            ? getGlassTransmittance(samplePos - lightPos, distanceToLight)
+            : vec3(0.0);
+
+        scattering += lightColor * glassColor * visibility * attenuation * SCATTERING * transmittance * stepSize;
         transmittance *= exp(-EXTINCTION * stepSize);
     }
 
