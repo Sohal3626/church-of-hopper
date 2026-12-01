@@ -7,8 +7,6 @@
 #include <iostream>
 #include <string>
 #include <filesystem>
-#include <optional>
-#include <stdexcept>
 
 #include "camera/Camera.h"
 #include "camera/CameraControl.h"
@@ -61,8 +59,8 @@ void runScene(GLFWwindow* window) {
     const std::string vsPath = getPath("shaders/vshader.glsl");
     Shader shader(vsPath, getPath("shaders/fshader.glsl"));
 
-    const std::string glassShaderPath = getPath("shaders/glass.glsl");
-    Shader glass_shader(vsPath, getPath("shaders/glass.glsl"));
+    const std::string glassShaderPath = getPath("shaders/fshader_glass.glsl");
+    Shader glass_shader(vsPath, getPath("shaders/fshader_glass.glsl"));
     Mesh stgl(getPath("data/rose_window.obj"));
     Material stgl_material(getPath("data/rose_window.mtl"));
 
@@ -77,10 +75,10 @@ void runScene(GLFWwindow* window) {
     // 성당 안에는 장미창을 통과한 빛만 들어온다. 카메라는 충돌 감지로 밖에 나갈 수 없다.
     //  - x를 창(-4.0)에 가깝게 하면 바닥 무늬가 커지고, 멀게 하면 작아진다.
     //  - y를 높이면 무늬가 창 쪽(제단 방향) 바닥으로 내려온다.
-    constexpr glm::vec3 lightPos{-5.0f, 7.0f, -0.46f};
+    constexpr glm::vec3 lightPos{-10.0f, 10.0f, -0.46f};
     constexpr glm::vec3 lightColor{1.0f, 0.95f, 0.85f};  // 유리를 지나기 전의 햇빛 색
-    constexpr float lightIntensity = 1.5f;              // 바닥 색 그림자 + 유리 밝기
-    constexpr float volumetricStrength = 0.6f;          // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
+    constexpr float lightIntensity = 5.0f;              // 바닥 색 그림자 + 유리 밝기
+    constexpr float volumetricStrength = 5.0f;          // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
 
     auto glassModel = glm::translate(glm::mat4(1.0f), roseWindowCenter);
     glassModel = glm::rotate(glassModel, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -143,11 +141,8 @@ void runScene(GLFWwindow* window) {
         shader.setVec3("viewPos", camera.getPosition());
         renderer.draw(gothic, gothic_materials, shader);
 
-        glass_shader.use();
-        glass_shader.setMat4("projection", projection);
-        glass_shader.setMat4("view", view);
-        glass_shader.setMat4("model", glassModel);
-        renderer.draw(stgl, stgl_material, glass_shader);
+        glass_shader.setVec3("viewPos", camera.getPosition());
+        glass_shader.setVec3("lightPos", lightPos);
 
         glm::mat4 grasshopperModel = glm::translate(glm::mat4(1.0f), glm::vec3(-2.5f, 1.3f, -1.0f));
         grasshopperModel = glm::rotate(grasshopperModel, glm::radians(-180.f), glm::vec3(.0f, 1.f, .0f));
@@ -156,6 +151,14 @@ void runScene(GLFWwindow* window) {
         shader.use();
         shader.setMat4("model", grasshopperModel);
         renderer.draw(grasshopper, grasshopper_material, shader);
+
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glass_shader.use();
+        glass_shader.setMat4("projection", projection);
+        glass_shader.setMat4("view", view);
+        glass_shader.setMat4("model", glassModel);
+        renderer.draw(stgl, stgl_material, glass_shader);
 
         renderer.endScene();
 

@@ -21,7 +21,7 @@
 // 최종 빛 = lightColor * T * V 로 계산한다. 자세한 내용은 docs/color_shadow.md 참고.
 class PointShadowMap {
 public:
-    // 유리 투과율 tau. 셰이더(glass.glsl)와 투과색 큐브맵이 같은 값을 쓰도록 여기서 관리한다.
+    // 유리 투과율 tau. 셰이더(fshader_glass.glsl)와 투과색 큐브맵이 같은 값을 쓰도록 여기서 관리한다.
     static constexpr float kGlassTransmittance = 0.9f;
 
     PointShadowMap();

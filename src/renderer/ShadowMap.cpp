@@ -13,7 +13,7 @@ constexpr int kShadowTextureUnit = 1;
 constexpr int kTransmissionTextureUnit = 4;
 constexpr int kTransmissionMapSize = 1024;
 constexpr float kShadowNearPlane = 0.1f;
-constexpr float kShadowFarPlane = 30.0f;
+constexpr float kShadowFarPlane = 130.0f;
 
 struct CubeFace {
     glm::vec3 direction;

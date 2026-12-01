@@ -44,23 +44,40 @@ vec3 lightTransmittance(vec3 fromLight, float distanceToLight) {
 }
 
 void main() {
-    // Ambient
-    float ambientStrength = 0.3;
-    vec3 ambient = ambientStrength * vec3(1.0);
-
-    // Diffuse
     vec3 norm = normalize(Normal);
+
+  vec3 skyColor = vec3(1.0, 1.0, 1.0);
+  float skyIntensity = 0.6;
+
+  vec3 groundColor = vec3(1.0, 1.0, 1.0);
+  float groundIntensity = 0.6;
+
+  vec3 fillColor = vec3(1.0, 1.0, 1.0);
+  float fillIntensity = 0.5;
+  vec3 fillDir = normalize(vec3(0.5, 1.0, 0.5));
+
+  float hemi = norm.y * 0.5 + 0.5;
+
+  vec3 ambient = mix(groundColor * groundIntensity,skyColor * skyIntensity, hemi);
+
+  float fillDiff = max(dot(norm, fillDir), 0.0);
+  vec3 fill = fillDiff * fillColor * fillIntensity;
+
     vec3 fromLight = FragPos - lightPos;
     float distanceToLight = length(fromLight);
     vec3 lightDir = -fromLight / max(distanceToLight, 0.0001);
     float diff = max(dot(norm, lightDir), 0.0);
 
-    // L_result = L_d * T * V  (how_it_works.md, step 3)
     vec3 transmittance = lightTransmittance(fromLight, distanceToLight);
-    vec3 diffuse = diff * lightColor * lightIntensity * transmittance;
+
+    vec3 diffuse =
+        diff * lightColor * lightIntensity * transmittance;
+
+    float visibility = lightVisibility(fromLight, distanceToLight, diff);
 
     vec4 texColor = texture(texture_diffuse, TexCoords);
-    float visibility = lightVisibility(fromLight, distanceToLight, diff);
-    vec3 result = (ambient + visibility * diffuse) * texColor.rgb;
+
+    vec3 result = (ambient + fill + visibility * diffuse) * texColor.rgb;
+
     FragColor = vec4(result, texColor.a);
 }
