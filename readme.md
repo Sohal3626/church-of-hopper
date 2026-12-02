@@ -55,6 +55,8 @@ mesh의 일부 점을 움직여 메뚜기 모델이 꿈틀거리는것 처럼 �
 | A     | Move Left |
 | D     | Move Right |
 | f     | Interact |
+| Shift | Move Down |
+| Space | Move Up |
 | ESC   | Exit |
 
 ---
