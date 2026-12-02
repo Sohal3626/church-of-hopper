@@ -77,8 +77,8 @@ void runScene(GLFWwindow* window) {
     //  - y를 높이면 무늬가 창 쪽(제단 방향) 바닥으로 내려온다.
     constexpr glm::vec3 lightPos{-10.0f, 10.0f, -0.46f};
     constexpr glm::vec3 lightColor{1.0f, 0.95f, 0.85f};  // 유리를 지나기 전의 햇빛 색
-    constexpr float lightIntensity = 5.0f;              // 바닥 색 그림자 + 유리 밝기
-    constexpr float volumetricStrength = 5.0f;          // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
+    constexpr float lightIntensity = 3.0f;              // 바닥 색 그림자 + 유리 밝기
+    constexpr float volumetricStrength = 3.0f;          // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
 
     auto glassModel = glm::translate(glm::mat4(1.0f), roseWindowCenter);
     glassModel = glm::rotate(glassModel, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -105,6 +105,7 @@ void runScene(GLFWwindow* window) {
     glass_shader.use();
     glass_shader.setVec3("lightColor", lightColor);
     glass_shader.setFloat("lightIntensity", lightIntensity);
+    glass_shader.setVec3("lightPos", lightPos);
     glass_shader.setFloat("glassTransmittance", PointShadowMap::kGlassTransmittance);
 
     VolumetricLight volumetric(getPath("shaders/volumetric.vert"), getPath("shaders/volumetric.frag"));
@@ -141,8 +142,8 @@ void runScene(GLFWwindow* window) {
         shader.setVec3("viewPos", camera.getPosition());
         renderer.draw(gothic, gothic_materials, shader);
 
+        glass_shader.use();
         glass_shader.setVec3("viewPos", camera.getPosition());
-        glass_shader.setVec3("lightPos", lightPos);
 
         glm::mat4 grasshopperModel = glm::translate(glm::mat4(1.0f), glm::vec3(-2.5f, 1.3f, -1.0f));
         grasshopperModel = glm::rotate(grasshopperModel, glm::radians(-180.f), glm::vec3(.0f, 1.f, .0f));

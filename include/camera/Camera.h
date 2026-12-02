@@ -12,7 +12,9 @@ enum class CameraMovement {
     Forward,
     Backward,
     Left,
-    Right
+    Right,
+    up,
+    down
 };
 
 class Camera {

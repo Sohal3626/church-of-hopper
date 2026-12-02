@@ -22,7 +22,7 @@
 class PointShadowMap {
 public:
     // 유리 투과율 tau. 셰이더(fshader_glass.glsl)와 투과색 큐브맵이 같은 값을 쓰도록 여기서 관리한다.
-    static constexpr float kGlassTransmittance = 0.9f;
+    static constexpr float kGlassTransmittance = 0.6f;
 
     PointShadowMap();
     ~PointShadowMap();

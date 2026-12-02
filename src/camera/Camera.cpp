@@ -43,5 +43,13 @@ void Camera::processKeyboard(const CameraMovement direction, const float deltaTi
     case CameraMovement::Right:
         position += normalize(cross(frontXZ, up)) * velocity;
         break;
+
+    case CameraMovement::up:
+        position.y += velocity;
+        break;
+
+    case CameraMovement::down:
+        position.y -= velocity;
+        break;
     }
 }

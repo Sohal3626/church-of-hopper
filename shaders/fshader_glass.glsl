@@ -1,3 +1,4 @@
+
 #version 410 core
 
 in vec3 FragPos;
@@ -12,6 +13,7 @@ struct Material {
 
 uniform Material material;
 
+uniform vec3 lightPos;
 uniform vec3 lightColor;
 uniform float lightIntensity;
 uniform float glassTransmittance;
@@ -21,44 +23,103 @@ const float kF0 = 0.04;
 
 void main() {
     vec3 N = normalize(Normal);
+    vec3 V = normalize(viewPos - FragPos);
+    vec3 L = normalize(lightPos - FragPos);
 
+    // 법선이 관찰자를 향하도록 보정
+    if (dot(N, V) < 0.0)
+        N = -N;
+
+    // Procedural surface bump
     const float bumpFrequency = 35.0;
-    const float bumpStrength = 0.04; // 0.12 -> 0.04로 완화
+    const float bumpStrength = 0.06;
 
     vec3 p = FragPos * bumpFrequency;
+
     vec3 bump = vec3(
         sin(p.y + sin(p.z)),
         sin(p.z + sin(p.x)),
         sin(p.x + sin(p.y))
     );
+
     bump -= N * dot(N, bump);
     N = normalize(N + bump * bumpStrength);
 
-    vec3 V = normalize(viewPos - FragPos);
-    vec3 L = normalize(vec3(0.5, 1.0, 0.3));
+    // Fresnel
+    float cosTheta = clamp(dot(N, V), 0.0, 1.0);
 
-    float cosTheta = clamp(abs(dot(N, V)), 0.0, 1.0);
-    float fresnel = kF0 + (1.0 - kF0) * pow(1.0 - cosTheta, 5.0);
+    float fresnel =
+        kF0 + (1.0 - kF0)
+        * pow(1.0 - cosTheta, 5.0);
 
-    vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), 256.0);
-    vec3 specular = lightColor * lightIntensity * spec * 1.5;
+    // Backlighting
+    float backLight = max(dot(-N, L), 0.0);
 
+    float tau = clamp(
+        glassTransmittance, 0.0, 1.0
+    );
+
+    // 유리를 통과하는 색상광
+    vec3 transmission =
+        material.diffuse
+        * lightColor
+        * lightIntensity
+        * tau
+        * (1.0 - fresnel)
+        * (0.15 + backLight * 1.85);
+
+    // 표면의 불균일한 밝기
+    float variation =
+        0.90 + 0.10 * sin(
+            p.x + sin(p.y) + sin(p.z)
+        );
+
+    transmission *= variation;
+
+    // Environment reflection
     vec3 R = reflect(-V, N);
-    float skyGradient = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 envReflection = mix(vec3(0.05, 0.08, 0.12), vec3(1.0, 1.0, 1.0), skyGradient);
 
-    vec3 glassTint = material.diffuse * lightColor * lightIntensity * 0.45;
-    vec3 emission = material.emission * 0.35;
+    float skyGradient =
+        clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
 
-    vec3 edgeHighlight = envReflection * pow(fresnel, 0.7) * 1.5;
+    vec3 envReflection = mix(
+        vec3(0.05, 0.08, 0.12),
+        vec3(0.8, 0.9, 1.0),
+        skyGradient
+    );
 
-    vec3 color = glassTint + edgeHighlight + specular + emission;
+    vec3 reflection =
+        envReflection * fresnel * 0.6;
 
-    float baseOpacity = mix(0.7, 0.65, 1.0 - clamp(glassTransmittance, 0.0, 1.0));
-    float fresnelAlpha = pow(fresnel, 0.65) * 0.85;
+    // 전면에서만 직접 정반사 적용
+    vec3 H = normalize(L + V);
 
-    float alpha = clamp(baseOpacity + fresnelAlpha + spec, 0.22, 1.0);
+    float spec = pow(
+        max(dot(N, H), 0.0), 128.0
+    );
+
+    spec *= max(dot(N, L), 0.0);
+
+    vec3 specular =
+        lightColor * lightIntensity
+        * spec * 0.5;
+
+    // Ambient + emission
+    vec3 ambient = material.diffuse * 0.08;
+    vec3 emission = material.emission * 0.15;
+
+    vec3 color =
+        transmission
+        + reflection
+        + specular
+        + ambient
+        + emission;
+
+    float baseOpacity = mix(0.98, 0.65, tau);
+
+    float alpha = mix(
+        baseOpacity, 1.0, fresnel
+    );
 
     FragColor = vec4(color, alpha);
 }

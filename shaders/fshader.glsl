@@ -47,13 +47,13 @@ void main() {
     vec3 norm = normalize(Normal);
 
   vec3 skyColor = vec3(1.0, 1.0, 1.0);
-  float skyIntensity = 0.6;
+  float skyIntensity = 0.8;
 
   vec3 groundColor = vec3(1.0, 1.0, 1.0);
-  float groundIntensity = 0.6;
+  float groundIntensity = 0.8;
 
   vec3 fillColor = vec3(1.0, 1.0, 1.0);
-  float fillIntensity = 0.5;
+  float fillIntensity = 0.6;
   vec3 fillDir = normalize(vec3(0.5, 1.0, 0.5));
 
   float hemi = norm.y * 0.5 + 0.5;
