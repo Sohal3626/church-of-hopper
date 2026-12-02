@@ -13,6 +13,8 @@
 #include "camera/Collision.h"
 #include "../include/resource/Mesh.h"
 #include "../include/resource/Material.h"
+#include "camera/Camera.h"
+#include "camera/Camera.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
 #include "renderer/ShadowMap.h"
@@ -48,11 +50,9 @@ void runScene(GLFWwindow* window) {
     Camera camera;
     Renderer renderer(SCR_WIDTH, SCR_HEIGHT);
 
-    Mesh grasshopper(getPath("data/grasshopper.obj"));
     Mesh altarMesh(getPath("data/altar.obj"));
     Mesh candleMesh(getPath("data/candle.obj"));
     Mesh lighterMesh(getPath("data/lighter.obj"));
-    Material grasshopper_material(getPath("data/grasshopper.mtl"));
     Material propsMat(getPath("data/props.mtl"));;
 
     // 원본 장미창(창살+유리 188개 부품)을 뺀 성당. 그 자리에 rose_window.obj가 들어간다.
@@ -62,6 +62,11 @@ void runScene(GLFWwindow* window) {
 
     const std::string vsPath = getPath("shaders/vshader.glsl");
     Shader shader(vsPath, getPath("shaders/fshader.glsl"));
+
+    Mesh grasshopper(getPath("data/grasshopper.obj"));
+    Material grasshopper_material(getPath("data/grasshopper.mtl"));
+    Shader grasshopperDefault(vsPath, getPath("shaders/grasshopper_default.frag"));
+    Shader grasshopperMarvel(vsPath, getPath("shaders/grasshopper_marvel.frag"));
 
     const std::string glassShaderPath = getPath("shaders/fshader_glass.glsl");
     Shader glass_shader(vsPath, getPath("shaders/fshader_glass.glsl"));
@@ -112,11 +117,24 @@ void runScene(GLFWwindow* window) {
     glass_shader.setVec3("lightPos", lightPos);
     glass_shader.setFloat("glassTransmittance", PointShadowMap::kGlassTransmittance);
 
+    grasshopperDefault.use();
+    shadowMap.applyUniforms(grasshopperDefault, lightPos);
+    grasshopperDefault.setVec3("lightColor", lightColor);
+    grasshopperDefault.setFloat("lightIntensity", lightIntensity);
+
+    grasshopperMarvel.use();
+    shadowMap.applyUniforms(grasshopperMarvel, lightPos);
+    grasshopperMarvel.setVec3("lightColor", lightColor);
+    grasshopperMarvel.setFloat("lightIntensity", lightIntensity);
+
     VolumetricLight volumetric(getPath("shaders/volumetric.vert"), getPath("shaders/volumetric.frag"));
 
     MeshCollider collider;
     collider.build(gothic, model);
     camera.setPosition(collider.resolveMovement(camera.getPosition(), camera.getPosition(), 0.0f));
+
+    bool useMarvel = false;
+    bool prevM = false;
 
     while (!glfwWindowShouldClose(window)) {
         const auto currentFrame = static_cast<float>(glfwGetTime());
@@ -124,6 +142,13 @@ void runScene(GLFWwindow* window) {
         lastFrame = currentFrame;
 
         processInput(window, camera, collider, deltaTime);
+
+        bool currentM = glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS;
+
+        if (currentM && !prevM)
+            useMarvel = !useMarvel;
+
+        prevM = currentM;
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
@@ -169,6 +194,14 @@ void runScene(GLFWwindow* window) {
         shader.use();
         shader.setMat4("model", grasshopperModel);
         renderer.draw(grasshopper, grasshopper_material, shader);
+        Shader& grasshopperShader = useMarvel ? grasshopperMarvel : grasshopperDefault;
+
+        grasshopperShader.use();
+        grasshopperShader.setMat4("projection", projection);
+        grasshopperShader.setMat4("view", view);
+        grasshopperShader.setMat4("model", grasshopperModel);
+        grasshopperShader.setVec3("viewPos", camera.getPosition());
+        renderer.draw(grasshopper, grasshopper_material, grasshopperShader);
 
         shader.setMat4("model", altarModel);
         renderer.draw(altarMesh, propsMat, shader);
