@@ -108,10 +108,27 @@ void main() {
     vec3 ambient = material.diffuse * 0.08;
     vec3 emission = material.emission * 0.15;
 
+    vec3 Ht = normalize(V - L);
+
+    float transmissionSpec = pow(
+        max(dot(N, Ht), 0.0),
+        64.0
+    );
+
+    transmissionSpec *= backLight;
+
+    vec3 transmissionHighlight =
+        lightColor
+        * lightIntensity
+        * transmissionSpec
+        * tau
+        * 0.8;
+
     vec3 color =
         transmission
         + reflection
         + specular
+        + transmissionHighlight
         + ambient
         + emission;
 
