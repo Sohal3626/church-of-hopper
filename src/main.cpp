@@ -49,7 +49,11 @@ void runScene(GLFWwindow* window) {
     Renderer renderer(SCR_WIDTH, SCR_HEIGHT);
 
     Mesh grasshopper(getPath("data/grasshopper.obj"));
+    Mesh altarMesh(getPath("data/altar.obj"));
+    Mesh candleMesh(getPath("data/candle.obj"));
+    Mesh lighterMesh(getPath("data/lighter.obj"));
     Material grasshopper_material(getPath("data/grasshopper.mtl"));
+    Material propsMat(getPath("data/props.mtl"));;
 
     // 원본 장미창(창살+유리 188개 부품)을 뺀 성당. 그 자리에 rose_window.obj가 들어간다.
     // 원본 창이 남아 있으면 depth 패스에서 창 바깥 광원의 빛을 막는다. (docs/color_shadow.md)
@@ -149,9 +153,37 @@ void runScene(GLFWwindow* window) {
         grasshopperModel = glm::rotate(grasshopperModel, glm::radians(-180.f), glm::vec3(.0f, 1.f, .0f));
         grasshopperModel = glm::scale(grasshopperModel, glm::vec3(.1f, .1f, .1f));
 
+        // [src/main.cpp] - while (!glfwWindowShouldClose(window)) 진입 전 초기화 구역
+
+        // 1. 제단 (맞은편 벽 앞, 입구 아치를 정면(+X)으로 바라보도록 배치)
+        glm::vec3 altarPos(-8.0f, 5.0f, -1.0f);
+        glm::mat4 altarModel = glm::translate(glm::mat4(0.5f), altarPos);
+
+        // 제단 상판 윗면 월드 Y 좌표 = 0.341 + 0.960 = 1.301f
+        float altarTopY = altarPos.y + 0.1f;
+
+        // 3. 양초 (제단 상판 한쪽 측면)
+        glm::vec3 candlePos(-3.05f, altarTopY, -0.95f);
+        glm::mat4 candleModel = glm::translate(glm::mat4(1.0f), candlePos);
+        glm::vec3 flameLightPos = candlePos + glm::vec3(0.0f, 0.316f, 0.0f);
+
+        // 4. 라이터 (제단 상판 반대쪽 앞면 근처, 살짝 회전 배치) — '-'를 '*'로 수정!
+        glm::vec3 lighterPos(-2.95f, altarTopY, -0.15f);
+        glm::mat4 lighterModel = glm::translate(glm::mat4(1.0f), lighterPos)
+            * glm::rotate(glm::mat4(1.0f), glm::radians(35.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+
         shader.use();
         shader.setMat4("model", grasshopperModel);
         renderer.draw(grasshopper, grasshopper_material, shader);
+
+        shader.setMat4("model", altarModel);
+        renderer.draw(altarMesh, propsMat, shader);
+
+        shader.setMat4("model", candleModel);
+        renderer.draw(candleMesh, propsMat, shader);
+
+        shader.setMat4("model", lighterModel);
+        renderer.draw(lighterMesh, propsMat, shader);
 
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
