@@ -5,7 +5,21 @@ in vec3 FragPos;
 in vec3 Normal;
 in vec2 TexCoords;
 
+struct Material {
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+    vec3 emission;
+    float shininess;
+    float dissolve;
+    float opticalDensity;
+    int illumination;
+};
+
 uniform sampler2D texture_diffuse;
+uniform bool useTexture;
+uniform Material material;
+
 uniform samplerCubeShadow shadowMap;
 uniform vec3 lightPos;
 uniform vec3 viewPos;
@@ -46,22 +60,21 @@ vec3 lightTransmittance(vec3 fromLight, float distanceToLight) {
 void main() {
     vec3 norm = normalize(Normal);
 
-  vec3 skyColor = vec3(1.0, 1.0, 1.0);
-  float skyIntensity = 0.8;
+    vec3 skyColor = vec3(1.0, 1.0, 1.0);
+    float skyIntensity = 0.8;
 
-  vec3 groundColor = vec3(1.0, 1.0, 1.0);
-  float groundIntensity = 0.8;
+    vec3 groundColor = vec3(1.0, 1.0, 1.0);
+    float groundIntensity = 0.8;
 
-  vec3 fillColor = vec3(1.0, 1.0, 1.0);
-  float fillIntensity = 0.6;
-  vec3 fillDir = normalize(vec3(0.5, 1.0, 0.5));
+    vec3 fillColor = vec3(1.0, 1.0, 1.0);
+    float fillIntensity = 0.6;
+    vec3 fillDir = normalize(vec3(0.5, 1.0, 0.5));
 
-  float hemi = norm.y * 0.5 + 0.5;
+    float hemi = norm.y * 0.5 + 0.5;
+    vec3 ambient = mix(groundColor * groundIntensity, skyColor * skyIntensity, hemi);
 
-  vec3 ambient = mix(groundColor * groundIntensity,skyColor * skyIntensity, hemi);
-
-  float fillDiff = max(dot(norm, fillDir), 0.0);
-  vec3 fill = fillDiff * fillColor * fillIntensity;
+    float fillDiff = max(dot(norm, fillDir), 0.0);
+    vec3 fill = fillDiff * fillColor * fillIntensity;
 
     vec3 fromLight = FragPos - lightPos;
     float distanceToLight = length(fromLight);
@@ -69,15 +82,32 @@ void main() {
     float diff = max(dot(norm, lightDir), 0.0);
 
     vec3 transmittance = lightTransmittance(fromLight, distanceToLight);
+    vec3 incomingLight = lightColor * lightIntensity * transmittance;
 
-    vec3 diffuse =
-        diff * lightColor * lightIntensity * transmittance;
+    vec3 diffuse = diff * incomingLight;
+
+    // Blinn-Phong specular (Ks, Ns)
+    vec3 specular = vec3(0.0);
+    if (diff > 0.0 && material.shininess > 0.0) {
+        vec3 viewDir = normalize(viewPos - FragPos);
+        vec3 halfwayDir = normalize(lightDir + viewDir);
+        float spec = pow(max(dot(norm, halfwayDir), 0.0), material.shininess);
+        specular = spec * material.specular * incomingLight;
+    }
 
     float visibility = lightVisibility(fromLight, distanceToLight, diff);
 
-    vec4 texColor = texture(texture_diffuse, TexCoords);
+    vec3 baseColor = material.diffuse;
+    float alpha = material.dissolve;
+    if (useTexture) {
+        vec4 texColor = texture(texture_diffuse, TexCoords);
+        baseColor = texColor.rgb;
+        alpha *= texColor.a;
+    }
 
-    vec3 result = (ambient + fill + visibility * diffuse) * texColor.rgb;
+    vec3 result = (ambient + fill + visibility * diffuse) * baseColor
+                + visibility * specular
+                + material.emission;
 
-    FragColor = vec4(result, texColor.a);
+    FragColor = vec4(result, alpha);
 }
