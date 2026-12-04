@@ -43,21 +43,6 @@ vec3 lightTransmittance(vec3 fromLight, float distanceToLight) {
     return glass.rgb;
 }
 
-// Procedural marble veins
-vec3 marbleColor(vec3 pos) {
-    const float frequency = 25.0;
-    vec3 p = pos * frequency;
-
-    float distortion = sin(p.y * 0.7) + 0.5 * sin(p.z * 1.7);
-    float vein = sin(p.x + p.y * 0.5 + distortion * 2.5);
-    vein = pow(1.0 - abs(vein), 10.0);
-
-    vec3 baseColor = vec3(0.92, 0.90, 0.87);
-    vec3 veinColor = vec3(0.35, 0.38, 0.42);
-
-    return mix(baseColor, veinColor, vein * 0.65);
-}
-
 void main() {
     vec3 norm = normalize(Normal);
 
@@ -89,7 +74,7 @@ void main() {
     float visibility = lightVisibility(fromLight, distanceToLight, diff);
 
     // Marble surface
-    vec3 albedo = marbleColor(FragPos);
+    vec3 albedo = vec3(0.92, 0.90, 0.87);
     vec3 viewDir = normalize(viewPos - FragPos);
 
     // Fresnel reflection
@@ -109,7 +94,7 @@ void main() {
     // Approximate environment reflection
     vec3 reflectionDir = reflect(-viewDir, norm);
     float reflectionFactor = reflectionDir.y * 0.5 + 0.5;
-    vec3 environment = mix(vec3(0.08), vec3(0.45), reflectionFactor);
+    vec3 environment = mix(vec3(0.10), vec3(0.65), reflectionFactor);
     vec3 reflection = environment * fresnel * 0.5;
 
     vec3 result = (ambient + fill + visibility * diffuse) * albedo;

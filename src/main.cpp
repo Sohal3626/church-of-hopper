@@ -191,9 +191,6 @@ void runScene(GLFWwindow* window) {
         glm::mat4 lighterModel = glm::translate(glm::mat4(1.0f), lighterPos)
             * glm::rotate(glm::mat4(1.0f), glm::radians(35.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 
-        shader.use();
-        shader.setMat4("model", grasshopperModel);
-        renderer.draw(grasshopper, grasshopper_material, shader);
         Shader& grasshopperShader = useMarvel ? grasshopperMarvel : grasshopperDefault;
 
         grasshopperShader.use();
@@ -206,6 +203,9 @@ void runScene(GLFWwindow* window) {
         shader.setMat4("model", altarModel);
         renderer.draw(altarMesh, propsMat, shader);
 
+        shader.use();
+        shader.setMat4("model", altarModel);
+        renderer.draw(altarMesh, propsMat, shader);
         shader.setMat4("model", candleModel);
         renderer.draw(candleMesh, propsMat, shader);
 
