@@ -11,7 +11,7 @@
 #include "camera/Camera.h"
 #include "camera/CameraControl.h"
 #include "camera/Collision.h"
-#include "interaction/CandleAttraction.h" // 추가: 메뚜기·라이터·양초 어트랙션 모듈
+#include "interaction/CandleAttraction.h"
 #include "../include/resource/Mesh.h"
 #include "../include/resource/Material.h"
 #include "renderer/Renderer.h"
@@ -135,7 +135,7 @@ namespace {
         altarModel = glm::scale(altarModel, glm::vec3(0.5f));
         float altarTopY = altarPos.y + 0.44f;
 
-        // 추가: 상호작용 및 불 붙이기 어트랙션 객체 생성
+        // 상호작용 및 불 붙이기 어트랙션 객체 생성
         CandleAttraction attraction(altarTopY);
 
         MeshCollider collider;
@@ -169,7 +169,7 @@ namespace {
             const glm::mat4 projection = camera.getProjectionMatrix(aspectRatio);
             const glm::mat4 view = camera.getViewMatrix();
 
-            // 추가: 상호작용·애니메이션·조명 상태 한 줄로 업데이트
+            // 상호작용·애니메이션·조명 상태 한 줄로 업데이트
             attraction.update(window, camera, projection, view, deltaTime, currentFrame);
 
             glClearColor(0.1f, 0.1f, 0.12f, 1.0f);

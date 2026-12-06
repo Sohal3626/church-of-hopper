@@ -7,7 +7,6 @@
 #include "camera/Camera.h"
 #include "renderer/HudText.h"
 
-// 메뚜기·라이터·양초 상호작용 판정 및 1인칭 불 붙이기 애니메이션 전담 클래스
 class CandleAttraction {
 public:
     explicit CandleAttraction(float altarTopY);
