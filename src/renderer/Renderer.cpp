@@ -54,6 +54,7 @@ void Renderer::draw(const Mesh& mesh, Material& materials, const Shader& shader)
 
     for (const auto& [indexStart, indexCount, mtlName] : mesh.subMeshes) {
         const material& mat = materials.get(mtlName);
+        if (mat.dissolve <= 0.0f) continue;
 
         if (mat.texture) {
             mat.texture->bind(0);

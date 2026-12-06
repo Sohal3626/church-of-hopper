@@ -53,18 +53,24 @@ namespace {
 
 MeshCollider::MeshCollider(const ColliderConfig config) : cfg(config) {}
 
-void MeshCollider::build(const Mesh& mesh, const glm::mat4& model) {
+void MeshCollider::clear() {
     triangles.clear();
     grid.clear();
+    gridWidth = 0;
+    gridDepth = 0;
+}
 
+void MeshCollider::build(const Mesh& mesh, const glm::mat4& model) {
+    clear();
+    addMesh(mesh, model);
+}
+
+void MeshCollider::addMesh(const Mesh& mesh, const glm::mat4& model) {
     if (mesh.indices.size() < 3) return;
 
-    triangles.reserve(mesh.indices.size() / 3);
+    triangles.reserve(triangles.size() + mesh.indices.size() / 3);
 
-    float worldMinX = 1e30f, worldMaxX = -1e30f;
-    float worldMinZ = 1e30f, worldMaxZ = -1e30f;
-
-    // 메시 삼각형을 월드 좌표 + 법선 + 바운딩 박스로 변환
+    // 1. 새 메시의 삼각형을 월드 좌표로 변환해 누적
     for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
         const auto v0 = glm::vec3(model * mesh.vertices[mesh.indices[i]].position);
         const auto v1 = glm::vec3(model * mesh.vertices[mesh.indices[i + 1]].position);
@@ -87,17 +93,22 @@ void MeshCollider::build(const Mesh& mesh, const glm::mat4& model) {
         tri.minZ = std::min({ v0.z, v1.z, v2.z });
         tri.maxZ = std::max({ v0.z, v1.z, v2.z });
 
-        worldMinX = std::min(worldMinX, tri.minX);
-        worldMaxX = std::max(worldMaxX, tri.maxX);
-        worldMinZ = std::min(worldMinZ, tri.minZ);
-        worldMaxZ = std::max(worldMaxZ, tri.maxZ);
-
         triangles.push_back(tri);
     }
 
     if (triangles.empty()) return;
 
-    // 2D XZ 공간 그리드에 삼각형 인덱스 등록
+    // 2. 누적된 전체 삼각형 범위 기준으로 2D XZ 공간 그리드 재구축
+    float worldMinX = 1e30f, worldMaxX = -1e30f;
+    float worldMinZ = 1e30f, worldMaxZ = -1e30f;
+    for (const auto& t : triangles) {
+        worldMinX = std::min(worldMinX, t.minX);
+        worldMaxX = std::max(worldMaxX, t.maxX);
+        worldMinZ = std::min(worldMinZ, t.minZ);
+        worldMaxZ = std::max(worldMaxZ, t.maxZ);
+    }
+
+    grid.clear();
     gridMinX = worldMinX - cellSize;
     gridMinZ = worldMinZ - cellSize;
     gridWidth = static_cast<int>(std::ceil((worldMaxX - gridMinX + cellSize) / cellSize));

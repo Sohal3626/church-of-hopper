@@ -1,0 +1,47 @@
+# Material definitions for altar.obj, candle.obj, lighter.obj
+newmtl Stone_Altar
+Kd 0.76 0.73 0.68
+Ks 0.12 0.12 0.12
+Ns 24.0
+
+newmtl Stone_Trim
+Kd 0.64 0.61 0.56
+Ks 0.15 0.15 0.15
+Ns 32.0
+
+newmtl Stone_Mensa
+Kd 0.82 0.80 0.76
+Ks 0.20 0.20 0.20
+Ns 48.0
+
+newmtl Brass_Holder
+Kd 0.78 0.60 0.22
+Ks 0.85 0.72 0.35
+Ns 120.0
+
+newmtl Candle_Wax
+Kd 0.96 0.93 0.84
+Ks 0.25 0.25 0.25
+Ns 36.0
+
+newmtl Candle_Wick
+Kd 0.12 0.10 0.09
+Ks 0.02 0.02 0.02
+Ns 8.0
+
+newmtl Candle_Flame
+Kd 1.00 0.72 0.18
+Ke 1.00 0.65 0.12
+Ks 0.00 0.00 0.00
+Ns 1.0
+d 0.0
+
+newmtl Brushed_Metal
+Kd 0.68 0.70 0.73
+Ks 0.90 0.90 0.92
+Ns 160.0
+
+newmtl Chrome_Inner
+Kd 0.82 0.84 0.86
+Ks 0.95 0.95 0.95
+Ns 200.0

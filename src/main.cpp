@@ -11,10 +11,9 @@
 #include "camera/Camera.h"
 #include "camera/CameraControl.h"
 #include "camera/Collision.h"
+#include "interaction/CandleAttraction.h" // 추가: 메뚜기·라이터·양초 어트랙션 모듈
 #include "../include/resource/Mesh.h"
 #include "../include/resource/Material.h"
-#include "camera/Camera.h"
-#include "camera/Camera.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
 #include "renderer/ShadowMap.h"
@@ -43,198 +42,206 @@ float lastFrame = 0.0f;
 
 namespace {
 
-void runScene(GLFWwindow* window) {
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+    void runScene(GLFWwindow* window) {
+        glEnable(GL_DEPTH_TEST);
+        glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
-    Camera camera;
-    Renderer renderer(SCR_WIDTH, SCR_HEIGHT);
+        Camera camera;
+        Renderer renderer(SCR_WIDTH, SCR_HEIGHT);
 
-    Mesh altarMesh(getPath("data/altar.obj"));
-    Mesh candleMesh(getPath("data/candle.obj"));
-    Mesh lighterMesh(getPath("data/lighter.obj"));
-    Material propsMat(getPath("data/props.mtl"));;
+        Mesh altarMesh(getPath("data/altar.obj"));
+        Mesh candleMesh(getPath("data/candle.obj"));
+        Mesh lighterMesh(getPath("data/lighter.obj"));
+        Material propsUnlit(getPath("data/props_unlit.mtl")); // 불 꺼진 양초용
+        Material propsLit(getPath("data/props.mtl"));         // 불 켜진 양초용
 
-    // 원본 장미창(창살+유리 188개 부품)을 뺀 성당. 그 자리에 rose_window.obj가 들어간다.
-    // 원본 창이 남아 있으면 depth 패스에서 창 바깥 광원의 빛을 막는다. (docs/color_shadow.md)
-    Mesh gothic(getPath("data/gothic_no_window.obj"));
-    Material gothic_materials(getPath("data/gothic.mtl"));
+        // 원본 장미창(창살+유리 188개 부품)을 뺀 성당. 그 자리에 rose_window.obj가 들어간다.
+        // 원본 창이 남아 있으면 depth 패스에서 창 바깥 광원의 빛을 막는다. (docs/color_shadow.md)
+        Mesh gothic(getPath("data/gothic_no_window.obj"));
+        Material gothic_materials(getPath("data/gothic.mtl"));
 
-    const std::string vsPath = getPath("shaders/vshader.glsl");
-    Shader shader(vsPath, getPath("shaders/fshader.glsl"));
+        const std::string vsPath = getPath("shaders/vshader.glsl");
+        Shader shader(vsPath, getPath("shaders/fshader.glsl"));
 
-    Mesh grasshopper(getPath("data/grasshopper.obj"));
-    Material grasshopper_material(getPath("data/grasshopper.mtl"));
-    Shader grasshopperDefault(vsPath, getPath("shaders/grasshopper_default.frag"));
-    Shader grasshopperMarvel(vsPath, getPath("shaders/grasshopper_marvel.frag"));
+        Mesh grasshopper(getPath("data/grasshopper.obj"));
+        Material grasshopper_material(getPath("data/grasshopper.mtl"));
+        Shader grasshopperDefault(vsPath, getPath("shaders/grasshopper_default.frag"));
+        Shader grasshopperMarvel(vsPath, getPath("shaders/grasshopper_marvel.frag"));
 
-    const std::string glassShaderPath = getPath("shaders/fshader_glass.glsl");
-    Shader glass_shader(vsPath, getPath("shaders/fshader_glass.glsl"));
-    Mesh stgl(getPath("data/rose_window.obj"));
-    Material stgl_material(getPath("data/rose_window.mtl"));
+        const std::string glassShaderPath = getPath("shaders/fshader_glass.glsl");
+        Shader glass_shader(vsPath, getPath("shaders/fshader_glass.glsl"));
+        Mesh stgl(getPath("data/rose_window.obj"));
+        Material stgl_material(getPath("data/rose_window.mtl"));
 
-    glfwSetWindowUserPointer(window, &camera);
+        glfwSetWindowUserPointer(window, &camera);
 
-    constexpr glm::mat4 model(1.0f);
+        constexpr glm::mat4 model(1.0f);
 
-    // --- Coloured Shadow Mapping 조명 설정 (docs/color_shadow.md) ---
-    // 장미창 중심 = 성당 벽 구멍의 중심. 유리 메시(glassModel)를 여기에 배치한다.
-    constexpr glm::vec3 roseWindowCenter{-4.0f, 5.35f, -0.46f};
-    // 광원은 장미창 바깥(벽 뒤, 약간 위)에 둔다. 벽이 다른 방향을 막으므로
-    // 성당 안에는 장미창을 통과한 빛만 들어온다. 카메라는 충돌 감지로 밖에 나갈 수 없다.
-    //  - x를 창(-4.0)에 가깝게 하면 바닥 무늬가 커지고, 멀게 하면 작아진다.
-    //  - y를 높이면 무늬가 창 쪽(제단 방향) 바닥으로 내려온다.
-    constexpr glm::vec3 lightPos{-10.0f, 10.0f, -0.46f};
-    constexpr glm::vec3 lightColor{1.0f, 0.95f, 0.85f};  // 유리를 지나기 전의 햇빛 색
-    constexpr float lightIntensity = 3.0f;              // 바닥 색 그림자 + 유리 밝기
-    constexpr float volumetricStrength = 3.0f;          // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
+        // --- Coloured Shadow Mapping 조명 설정 (docs/color_shadow.md) ---
+        // 장미창 중심 = 성당 벽 구멍의 중심. 유리 메시(glassModel)를 여기에 배치한다.
+        constexpr glm::vec3 roseWindowCenter{ -4.0f, 5.35f, -0.46f };
+        // 광원은 장미창 바깥(벽 뒤, 약간 위)에 둔다. 벽이 다른 방향을 막으므로
+        // 성당 안에는 장미창을 통과한 빛만 들어온다. 카메라는 충돌 감지로 밖에 나갈 수 없다.
+        // - x를 창(-4.0)에 가깝게 하면 바닥 무늬가 커지고, 멀게 하면 작아진다.
+        // - y를 높이면 무늬가 창 쪽(제단 방향) 바닥으로 내려온다.
+        constexpr glm::vec3 lightPos{ -10.0f, 10.0f, -0.46f };
+        constexpr glm::vec3 lightColor{ 1.0f, 0.95f, 0.85f }; // 유리를 지나기 전의 햇빛 색
+        constexpr float lightIntensity = 3.0f; // 바닥 색 그림자 + 유리 밝기
+        constexpr float volumetricStrength = 3.0f; // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
 
-    auto glassModel = glm::translate(glm::mat4(1.0f), roseWindowCenter);
-    glassModel = glm::rotate(glassModel, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    glassModel = glm::scale(glassModel, glm::vec3(1.2f, 1.2f, 1.2f));
+        auto glassModel = glm::translate(glm::mat4(1.0f), roseWindowCenter);
+        glassModel = glm::rotate(glassModel, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        glassModel = glm::scale(glassModel, glm::vec3(1.2f, 1.2f, 1.2f));
 
-    const Shader depthShader(getPath("shaders/shadow_depth.vert"),
-                             getPath("shaders/shadow_depth.frag"));
-    PointShadowMap shadowMap;
-    // The light and its caster are static, so the depth pass runs once.
-    shadowMap.render(renderer, gothic, model, lightPos, depthShader);
+        const Shader depthShader(getPath("shaders/shadow_depth.vert"),
+            getPath("shaders/shadow_depth.frag"));
+        PointShadowMap shadowMap;
+        // The light and its caster are static, so the depth pass runs once.
+        shadowMap.render(renderer, gothic, model, lightPos, depthShader);
 
-    // Coloured Shadow Mapping: 유리만 투과색 큐브맵에 렌더링한다. (역시 정적이므로 1회)
-    // 유리는 위 depth 패스에 넣지 않는다. 넣으면 유리 뒤가 전부 그림자가 된다.
-    const Shader glassShadowShader(getPath("shaders/shadow_depth.vert"),
-                                   getPath("shaders/shadow_glass.frag"));
-    shadowMap.renderTransmission(renderer, stgl, stgl_material, glassModel, lightPos,
-                                 glassShadowShader);
-    shadowMap.bind();
+        // Coloured Shadow Mapping: 유리만 투과색 큐브맵에 렌더링한다. (역시 정적이므로 1회)
+        // 유리는 위 depth 패스에 넣지 않는다. 넣으면 유리 뒤가 전부 그림자가 된다.
+        const Shader glassShadowShader(getPath("shaders/shadow_depth.vert"),
+            getPath("shaders/shadow_glass.frag"));
+        shadowMap.renderTransmission(renderer, stgl, stgl_material, glassModel, lightPos,
+            glassShadowShader);
+        shadowMap.bind();
 
-    shadowMap.applyUniforms(shader, lightPos);
-    shader.setVec3("lightColor", lightColor);
-    shader.setFloat("lightIntensity", lightIntensity);
+        shadowMap.applyUniforms(shader, lightPos);
+        shader.setVec3("lightColor", lightColor);
+        shader.setFloat("lightIntensity", lightIntensity);
 
-    glass_shader.use();
-    glass_shader.setVec3("lightColor", lightColor);
-    glass_shader.setFloat("lightIntensity", lightIntensity);
-    glass_shader.setVec3("lightPos", lightPos);
-    glass_shader.setFloat("glassTransmittance", PointShadowMap::kGlassTransmittance);
+        glass_shader.use();
+        glass_shader.setVec3("lightColor", lightColor);
+        glass_shader.setFloat("lightIntensity", lightIntensity);
+        glass_shader.setVec3("lightPos", lightPos);
+        glass_shader.setFloat("glassTransmittance", PointShadowMap::kGlassTransmittance);
 
-    grasshopperDefault.use();
-    shadowMap.applyUniforms(grasshopperDefault, lightPos);
-    grasshopperDefault.setVec3("lightColor", lightColor);
-    grasshopperDefault.setFloat("lightIntensity", lightIntensity);
+        grasshopperDefault.use();
+        shadowMap.applyUniforms(grasshopperDefault, lightPos);
+        grasshopperDefault.setVec3("lightColor", lightColor);
+        grasshopperDefault.setFloat("lightIntensity", lightIntensity);
 
-    grasshopperMarvel.use();
-    shadowMap.applyUniforms(grasshopperMarvel, lightPos);
-    grasshopperMarvel.setVec3("lightColor", lightColor);
-    grasshopperMarvel.setFloat("lightIntensity", lightIntensity);
+        grasshopperMarvel.use();
+        shadowMap.applyUniforms(grasshopperMarvel, lightPos);
+        grasshopperMarvel.setVec3("lightColor", lightColor);
+        grasshopperMarvel.setFloat("lightIntensity", lightIntensity);
 
-    VolumetricLight volumetric(getPath("shaders/volumetric.vert"), getPath("shaders/volumetric.frag"));
+        VolumetricLight volumetric(getPath("shaders/volumetric.vert"), getPath("shaders/volumetric.frag"));
 
-    MeshCollider collider;
-    collider.build(gothic, model);
-    camera.setPosition(collider.resolveMovement(camera.getPosition(), camera.getPosition(), 0.0f));
+        // 제단 행렬 및 상판 높이 계산
+        glm::vec3 altarPos(-3.6f, 0.95f, -0.45f);
+        glm::mat4 altarModel = glm::translate(glm::mat4(1.0f), altarPos);
+        altarModel = glm::scale(altarModel, glm::vec3(0.5f));
+        float altarTopY = altarPos.y + 0.44f;
 
-    bool useMarvel = false;
-    bool prevM = false;
+        // 추가: 상호작용 및 불 붙이기 어트랙션 객체 생성
+        CandleAttraction attraction(altarTopY);
 
-    while (!glfwWindowShouldClose(window)) {
-        const auto currentFrame = static_cast<float>(glfwGetTime());
-        deltaTime = currentFrame - lastFrame;
-        lastFrame = currentFrame;
+        MeshCollider collider;
+        collider.build(gothic, model);
+        collider.addMesh(altarMesh, altarModel); // 제단 메시도 충돌 계산에 등록
+        camera.setPosition(collider.resolveMovement(camera.getPosition(), camera.getPosition(), 0.0f));
 
-        processInput(window, camera, collider, deltaTime);
+        bool useMarvel = false;
+        bool prevM = false;
 
-        bool currentM = glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS;
+        while (!glfwWindowShouldClose(window)) {
+            const auto currentFrame = static_cast<float>(glfwGetTime());
+            deltaTime = currentFrame - lastFrame;
+            lastFrame = currentFrame;
 
-        if (currentM && !prevM)
-            useMarvel = !useMarvel;
+            processInput(window, camera, collider, deltaTime);
 
-        prevM = currentM;
+            bool currentM = glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS;
+            if (currentM && !prevM)
+                useMarvel = !useMarvel;
+            prevM = currentM;
 
-        int width, height;
-        glfwGetFramebufferSize(window, &width, &height);
-        if (width == 0 || height == 0) {
+            int width, height;
+            glfwGetFramebufferSize(window, &width, &height);
+            if (width == 0 || height == 0) {
+                glfwPollEvents();
+                continue;
+            }
+
+            const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
+            const glm::mat4 projection = camera.getProjectionMatrix(aspectRatio);
+            const glm::mat4 view = camera.getViewMatrix();
+
+            // 추가: 상호작용·애니메이션·조명 상태 한 줄로 업데이트
+            attraction.update(window, camera, projection, view, deltaTime, currentFrame);
+
+            glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
+            renderer.beginScene();
+            glDisable(GL_BLEND);
+
+            shader.use();
+            shader.setMat4("projection", projection);
+            shader.setMat4("view", view);
+            shader.setMat4("model", model);
+            shader.setVec3("viewPos", camera.getPosition());
+            shader.setBool("torchLit", attraction.isAnyFlameLit());
+            shader.setVec3("torchPos", attraction.getActiveTorchPos());
+            shader.setVec3("torchColor", glm::vec3(1.0f, 0.62f, 0.22f));
+            shader.setFloat("torchIntensity", attraction.getTorchIntensity());
+            renderer.draw(gothic, gothic_materials, shader);
+
+            glass_shader.use();
+            glass_shader.setVec3("viewPos", camera.getPosition());
+
+            if (attraction.isGrasshopperVisible()) {
+                glm::mat4 grasshopperModel = glm::translate(glm::mat4(1.0f), attraction.getGrasshopperPos());
+                grasshopperModel = glm::rotate(grasshopperModel, glm::radians(-180.f), glm::vec3(.0f, 1.f, .0f));
+                grasshopperModel = glm::scale(grasshopperModel, glm::vec3(.1f, .1f, .1f));
+
+                Shader& grasshopperShader = useMarvel ? grasshopperMarvel : grasshopperDefault;
+
+                grasshopperShader.use();
+                grasshopperShader.setMat4("projection", projection);
+                grasshopperShader.setMat4("view", view);
+                grasshopperShader.setMat4("model", grasshopperModel);
+                grasshopperShader.setVec3("viewPos", camera.getPosition());
+                renderer.draw(grasshopper, grasshopper_material, grasshopperShader);
+            }
+
+            shader.use();
+            shader.setMat4("model", altarModel);
+            renderer.draw(altarMesh, propsLit, shader);
+
+            shader.setMat4("model", attraction.getCandleModel());
+            renderer.draw(candleMesh, attraction.isCandleLit() ? propsLit : propsUnlit, shader);
+
+            shader.setMat4("model", attraction.getLighterModel());
+            renderer.draw(lighterMesh, propsLit, shader);
+
+            attraction.drawFlame(projection, view, currentFrame);
+
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glass_shader.use();
+            glass_shader.setMat4("projection", projection);
+            glass_shader.setMat4("view", view);
+            glass_shader.setMat4("model", glassModel);
+            renderer.draw(stgl, stgl_material, glass_shader);
+
+            renderer.endScene();
+
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, width, height);
+
+            const glm::mat4 inverseViewProjection = glm::inverse(projection * view);
+            volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth(), inverseViewProjection,
+                camera.getPosition(), shadowMap, lightPos, lightColor * volumetricStrength);
+
+            attraction.drawHud(width, height);
+
+            glfwSwapBuffers(window);
             glfwPollEvents();
-            continue;
         }
 
-        glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
-        renderer.beginScene();
-
-        const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
-        const glm::mat4 projection = camera.getProjectionMatrix(aspectRatio);
-        const glm::mat4 view = camera.getViewMatrix();
-
-        shader.use();
-        shader.setMat4("projection", projection);
-        shader.setMat4("view", view);
-        shader.setMat4("model", model);
-        shader.setVec3("viewPos", camera.getPosition());
-        renderer.draw(gothic, gothic_materials, shader);
-
-        glass_shader.use();
-        glass_shader.setVec3("viewPos", camera.getPosition());
-
-        glm::mat4 grasshopperModel = glm::translate(glm::mat4(1.0f), glm::vec3(-3.55f, 1.5f, -0.5f));
-        grasshopperModel = glm::rotate(grasshopperModel, glm::radians(-180.f), glm::vec3(.0f, 1.f, .0f));
-        grasshopperModel = glm::scale(grasshopperModel, glm::vec3(.1f, .1f, .1f));
-
-        glm::vec3 altarPos(-7.2f, 1.9f, -0.9f);
-        glm::mat4 altarModel = glm::translate(glm::mat4(0.5f), altarPos);
-
-        float altarTopY = altarPos.y - 0.51f;
-
-        glm::vec3 candlePos(-3.6f, altarTopY + 0.04f, -0.8f);
-        glm::mat4 candleModel = glm::translate(glm::mat4(1.0f), candlePos);
-        glm::vec3 flameLightPos = candlePos + glm::vec3(0.0f, 0.316f, 0.0f);
-
-        glm::vec3 lighterPos(-3.6f, altarTopY + 0.04f, -0.15f);
-        glm::mat4 lighterModel = glm::translate(glm::mat4(1.0f), lighterPos)
-            * glm::rotate(glm::mat4(1.0f), glm::radians(35.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-
-        Shader& grasshopperShader = useMarvel ? grasshopperMarvel : grasshopperDefault;
-
-        grasshopperShader.use();
-        grasshopperShader.setMat4("projection", projection);
-        grasshopperShader.setMat4("view", view);
-        grasshopperShader.setMat4("model", grasshopperModel);
-        grasshopperShader.setVec3("viewPos", camera.getPosition());
-        renderer.draw(grasshopper, grasshopper_material, grasshopperShader);
-
-        shader.setMat4("model", altarModel);
-        renderer.draw(altarMesh, propsMat, shader);
-
-        shader.use();
-        shader.setMat4("model", altarModel);
-        renderer.draw(altarMesh, propsMat, shader);
-        shader.setMat4("model", candleModel);
-        renderer.draw(candleMesh, propsMat, shader);
-
-        shader.setMat4("model", lighterModel);
-        renderer.draw(lighterMesh, propsMat, shader);
-
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glass_shader.use();
-        glass_shader.setMat4("projection", projection);
-        glass_shader.setMat4("view", view);
-        glass_shader.setMat4("model", glassModel);
-        renderer.draw(stgl, stgl_material, glass_shader);
-
-        renderer.endScene();
-
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, width, height);
-
-        const glm::mat4 inverseViewProjection = glm::inverse(projection * view);
-        volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth(), inverseViewProjection,
-            camera.getPosition(), shadowMap, lightPos, lightColor * volumetricStrength);
-
-        glfwSwapBuffers(window);
-        glfwPollEvents();
+        glfwSetWindowUserPointer(window, nullptr);
     }
-
-    glfwSetWindowUserPointer(window, nullptr);
-}
 
 } // namespace
 
@@ -275,7 +282,8 @@ int main() {
     int exitCode = 0;
     try {
         runScene(window);
-    } catch (const std::exception& error) {
+    }
+    catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         exitCode = 1;
     }

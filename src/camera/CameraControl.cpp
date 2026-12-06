@@ -31,8 +31,8 @@ void processInput(GLFWwindow* window, Camera& camera, MeshCollider& collider, co
         camera.processKeyboard(CameraMovement::down, clampedDelta);
 
     // 충돌 및 계단 높이 판정 후 최종 위치 적용
-    // const glm::vec3 resolvedPos = collider.resolveMovement(prevPos, camera.getPosition(), clampedDelta);
-    // camera.setPosition(resolvedPos);
+    const glm::vec3 resolvedPos = collider.resolveMovement(prevPos, camera.getPosition(), clampedDelta);
+    camera.setPosition(resolvedPos);
 }
 
 void mouse_callback(GLFWwindow* window, const double xposIn, const double yposIn) {

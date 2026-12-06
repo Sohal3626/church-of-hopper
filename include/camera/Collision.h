@@ -22,10 +22,12 @@ class MeshCollider {
 public:
     explicit MeshCollider(ColliderConfig config = {});
 
-    // 성당 메시 삼각형을 2D 그리드에 등록
     void build(const Mesh& mesh, const glm::mat4& model = glm::mat4(1.0f));
 
-    // 벽/의자 충돌 + 계단 오르내리기 반영한 최종 카메라 위치 반환
+    void clear();
+    void addMesh(const Mesh& mesh, const glm::mat4& model = glm::mat4(1.0f));
+
+    // 벽/의자/제단 충돌 + 계단 오르내리기 반영한 최종 카메라 위치 반환
     [[nodiscard]] glm::vec3 resolveMovement(const glm::vec3& currentEyePos,
         const glm::vec3& desiredEyePos,
         float deltaTime);

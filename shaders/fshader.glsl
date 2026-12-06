@@ -31,6 +31,12 @@ uniform int useTransmission;          // 0: no transmission map, T = 1 (plain wh
 uniform vec3 lightColor;              // light colour before the glass
 uniform float lightIntensity;         // light intensity
 
+// 라이터 / 촛불 근거리 점광원 유니폼
+uniform bool torchLit;
+uniform vec3 torchPos;
+uniform vec3 torchColor;
+uniform float torchIntensity;
+
 // Visibility V: is the point occluded by opaque geometry? (0 = shadow, 1 = lit)
 float lightVisibility(vec3 fromLight, float distanceToLight, float diffuseFactor) {
     if (distanceToLight >= shadowFarPlane || diffuseFactor <= 0.0)
@@ -58,6 +64,17 @@ vec3 lightTransmittance(vec3 fromLight, float distanceToLight) {
 }
 
 void main() {
+    vec3 baseColor = material.diffuse;
+    float alpha = material.dissolve;
+    if (useTexture) {
+        vec4 texColor = texture(texture_diffuse, TexCoords);
+        baseColor = texColor.rgb;
+        alpha *= texColor.a;
+    }
+
+    // d 0.0인 꺼진 양초 불꽃 서브메시는 렌더링에서 제외
+    if (alpha <= 0.01) discard;
+
     vec3 norm = normalize(Normal);
 
     vec3 skyColor = vec3(1.0, 1.0, 1.0);
@@ -86,7 +103,6 @@ void main() {
 
     vec3 diffuse = diff * incomingLight;
 
-    // Blinn-Phong specular (Ks, Ns)
     vec3 specular = vec3(0.0);
     if (diff > 0.0 && material.shininess > 0.0) {
         vec3 viewDir = normalize(viewPos - FragPos);
@@ -97,17 +113,19 @@ void main() {
 
     float visibility = lightVisibility(fromLight, distanceToLight, diff);
 
-    vec3 baseColor = material.diffuse;
-    float alpha = material.dissolve;
-    if (useTexture) {
-        vec4 texColor = texture(texture_diffuse, TexCoords);
-        baseColor = texColor.rgb;
-        alpha *= texColor.a;
-    }
-
     vec3 result = (ambient + fill + visibility * diffuse) * baseColor
                 + visibility * specular
                 + material.emission;
+
+    // 라이터 또는 촛불이 켜져 있을 때 따뜻한 근거리 조명 합산
+    if (torchLit) {
+        vec3 toTorch = torchPos - FragPos;
+        float distTorch = length(toTorch);
+        vec3 torchDir = toTorch / max(distTorch, 0.0001);
+        float diffTorch = max(dot(norm, torchDir), 0.0);
+        float attenuation = 1.0 / (1.0 + 0.9 * distTorch + 2.2 * distTorch * distTorch);
+        result += diffTorch * torchColor * torchIntensity * attenuation * baseColor;
+    }
 
     FragColor = vec4(result, alpha);
 }

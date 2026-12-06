@@ -10,47 +10,49 @@ find_package(glad CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 
 add_executable(Church-of-hopper
-        src/main.cpp
-        src/resource/Material.cpp
-        src/resource/Mesh.cpp
-        src/resource/stb_image.cpp
-        include/camera/Camera.h
-        src/camera/Camera.cpp
-        include/camera/Camera.h
-        src/camera/Camera.cpp
-        include/renderer/Shader.h
-        src/renderer/Shader.cpp
-        src/resource/texture.cpp
-        include/renderer/Renderer.h
-        src/renderer/Renderer.cpp
-        include/renderer/ShadowMap.h
-        src/renderer/ShadowMap.cpp
-        include/camera/CameraControl.h
-        src/camera/CameraControl.cpp
-        include/camera/Frustum.h
-        src/camera/Frustum.cpp
-        include/camera/Collision.h
-        src/camera/Collision.cpp
-        include/renderer/VolumetricLight.h
-        src/renderer/VolumetricLight.cpp
-        src/renderer/FrameBuffer.cpp
-        include/renderer/FrameBuffer.h
-        include/renderer/Compositer.h
-        src/renderer/Compositer.cpp
+    src/main.cpp
+    src/resource/Material.cpp
+    src/resource/Mesh.cpp
+    src/resource/stb_image.cpp
+    include/camera/Camera.h
+    src/camera/Camera.cpp
+    include/renderer/Shader.h
+    src/renderer/Shader.cpp
+    src/resource/texture.cpp
+    include/renderer/Renderer.h
+    src/renderer/Renderer.cpp
+    include/renderer/ShadowMap.h
+    src/renderer/ShadowMap.cpp
+    include/camera/CameraControl.h
+    src/camera/CameraControl.cpp
+    include/camera/Frustum.h
+    src/camera/Frustum.cpp
+    include/camera/Collision.h
+    src/camera/Collision.cpp
+    include/renderer/VolumetricLight.h
+    src/renderer/VolumetricLight.cpp
+    src/renderer/FrameBuffer.cpp
+    include/renderer/FrameBuffer.h
+    include/renderer/Compositer.h
+    src/renderer/Compositer.cpp
+    include/renderer/HudText.h
+    src/renderer/HudText.cpp
+    include/interaction/CandleAttraction.h
+    src/interaction/CandleAttraction.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-        PROJECT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    PROJECT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-        OpenGL::GL
-        glfw
-        glad::glad
-        glm::glm
+    OpenGL::GL
+    glfw
+    glad::glad
+    glm::glm
 )
