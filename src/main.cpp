@@ -186,7 +186,7 @@ namespace {
                 glm::vec3 forward = camera.getFront();
                 forward.y = 0.0f;
                 forward = glm::normalize(forward);
-                awakenedHopperPos = camera.getPosition() - forward * 3.5f;
+                awakenedHopperPos = camera.getPosition() - forward * 2.0f;
                 awakenedHopperPos.y = 1.5f;
                 awakenedHopperRotation = std::atan2(forward.x, forward.z) + glm::radians(90.0f);
             }
