@@ -93,7 +93,6 @@ namespace {
         constexpr glm::vec3 lightPos{ -10.0f, 10.0f, -0.46f };
         constexpr glm::vec3 lightColor{ 1.0f, 0.95f, 0.85f }; // 유리를 지나기 전의 햇빛 색
         constexpr float lightIntensity = 3.0f; // 바닥 색 그림자 + 유리 밝기
-        constexpr float volumetricStrength = 3.0f; // 빛줄기 세기 (VolumetricLight에 곱해서 전달)
 
         auto glassModel = glm::translate(glm::mat4(1.0f), roseWindowCenter);
         glassModel = glm::rotate(glassModel, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -147,12 +146,18 @@ namespace {
         MeshCollider collider;
         collider.build(gothic, model);
         collider.addMesh(altarMesh, altarModel); // 제단 메시도 충돌 계산에 등록
-        camera.setPosition(collider.resolveMovement(camera.getPosition(), camera.getPosition(), 0.0f));
+        camera.setPosition(collider.resolveMovement(camera.getPosition(),
+            camera.getPosition(), 0.0f));
 
         ScenePhase phase = ScenePhase::Normal;
         float transitionTimer = 0.0f;
 
+        glm::vec3 awakenedHopperPos(0.0f);
+        float awakenedHopperRotation = 0.0f;
+        constexpr float awakenedHopperScale = 1.5f;
+
         while (!glfwWindowShouldClose(window)) {
+            constexpr float volumetricStrength = 3.0f;
             const auto currentFrame = static_cast<float>(glfwGetTime());
             deltaTime = currentFrame - lastFrame;
             lastFrame = currentFrame;
@@ -172,17 +177,29 @@ namespace {
 
             // 상호작용·애니메이션·조명 상태 한 줄로 업데이트
             attraction.update(window, camera, projection, view, deltaTime, currentFrame);
-            if (phase == ScenePhase::Normal && attraction.isCandlePlacedOnAltar()) {
-                phase = ScenePhase::Darkness;
-            }
+            if (phase == ScenePhase::Normal && attraction.isCandlePlacedOnAltar()) phase = ScenePhase::Darkness;
             if (attraction.consumeGrasshopperInteraction() && phase == ScenePhase::Darkness) {
                 phase = ScenePhase::Transition;
                 transitionTimer = 0.0f;
+                glm::vec3 forward = camera.getFront();
+                forward.y = 0.0f;
+                forward = glm::normalize(forward);
+                awakenedHopperPos = camera.getPosition() - forward * 3.5f;
+                awakenedHopperPos.y = 0.0f;
+                awakenedHopperRotation = std::atan2(forward.x, forward.z);
+            }
+            if (phase == ScenePhase::Transition) {
+                transitionTimer += deltaTime;
+                if (constexpr float transitionDuration = 0.3f; transitionTimer >= transitionDuration)
+                    phase = ScenePhase::Awakened;
             }
             const bool darkness = phase == ScenePhase::Darkness || phase == ScenePhase::Transition;
-            const float sceneAmbient = darkness ? 0.0f : 1.0f;
+            const bool awakened = phase == ScenePhase::Awakened;
+            const float sceneAmbient = darkness ? 0.0f : awakened ? 0.3f : 1.0f;
+            const glm::vec3 sceneAmbientColor = awakened ? glm::vec3(1.0f, 0.1f, 0.1f) : glm::vec3(1.0f);
             const float sceneIntensity = darkness ? 0.0f : lightIntensity;
             const float sceneVolumetric = darkness ? 0.0f : volumetricStrength;
+            const glm::vec3 sceneLightColor = awakened ? glm::vec3(1.0f, 0.02f, 0.02f) : lightColor;
 
             constexpr glm::vec3 torchColor(1.0f, 0.62f, 0.22f);
 
@@ -195,26 +212,34 @@ namespace {
             shader.setMat4("projection", projection);
             shader.setMat4("view", view);
             shader.setMat4("model", model);
+            shader.setVec3("viewPos", camera.getPosition());
             shader.setBool("torchLit", attraction.isAnyFlameLit());
             shader.setVec3("torchPos", attraction.getActiveTorchPos());
             shader.setVec3("torchColor", torchColor);
             shader.setFloat("torchIntensity", attraction.getTorchIntensity());
             shader.setFloat("ambientIntensity", sceneAmbient);
+            shader.setVec3("ambientColor", sceneAmbientColor);
             shader.setFloat("emissionIntensity", sceneAmbient);
             shader.setFloat("lightIntensity", sceneIntensity);
+            shader.setVec3("lightColor", sceneLightColor);
             renderer.draw(gothic, gothic_materials, shader);
 
             glass_shader.use();
             glass_shader.setVec3("viewPos", camera.getPosition());
             glass_shader.setFloat("ambientIntensity", sceneAmbient);
             glass_shader.setFloat("lightIntensity", sceneIntensity);
+            glass_shader.setVec3("lightColor", sceneLightColor);
 
-            if (attraction.isGrasshopperVisible()) {
-                Shader& grasshopperShader = phase == ScenePhase::Awakened ? grasshopperDefault : grasshopperMarvel;
+            if (attraction.isGrasshopperVisible() || awakened) {
+                Shader& grasshopperShader = awakened ? grasshopperDefault : grasshopperMarvel;
 
-                glm::mat4 grasshopperModel = glm::translate(glm::mat4(1.0f), attraction.getGrasshopperPos());
-                grasshopperModel = glm::rotate(grasshopperModel, glm::radians(-180.f), glm::vec3(.0f, 1.f, .0f));
-                grasshopperModel = glm::scale(grasshopperModel, glm::vec3(.1f, .1f, .1f));
+                const glm::vec3 hopperPos = awakened ? awakenedHopperPos : attraction.getGrasshopperPos();
+                const float hopperRotation = awakened ? awakenedHopperRotation : glm::radians(-180.0f);
+                const float hopperScale = awakened ? awakenedHopperScale : 0.1f;
+
+                glm::mat4 grasshopperModel = glm::translate(glm::mat4(1.0f), hopperPos);
+                grasshopperModel = glm::rotate(grasshopperModel, hopperRotation, glm::vec3(0.0f, 1.0f, 0.0f));
+                grasshopperModel = glm::scale(grasshopperModel, glm::vec3(hopperScale));
 
                 grasshopperShader.use();
                 grasshopperShader.setMat4("projection", projection);
@@ -223,6 +248,7 @@ namespace {
                 grasshopperShader.setVec3("viewPos", camera.getPosition());
                 grasshopperShader.setFloat("ambientIntensity", sceneAmbient);
                 grasshopperShader.setFloat("lightIntensity", sceneIntensity);
+                grasshopperShader.setVec3("lightColor", sceneLightColor);
                 grasshopperShader.setBool("torchLit", attraction.isAnyFlameLit());
                 grasshopperShader.setVec3("torchPos", attraction.getActiveTorchPos());
                 grasshopperShader.setVec3("torchColor", torchColor);
@@ -259,9 +285,14 @@ namespace {
 
             const glm::mat4 inverseViewProjection = glm::inverse(projection * view);
             volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth(), inverseViewProjection,
-                camera.getPosition(), shadowMap, lightPos, lightColor * sceneVolumetric);
+    camera.getPosition(), shadowMap, lightPos, sceneLightColor * sceneVolumetric);
 
             attraction.drawHud(width, height);
+
+            if (phase == ScenePhase::Transition) {
+                glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+                glClear(GL_COLOR_BUFFER_BIT);
+            }
 
             glfwSwapBuffers(window);
             glfwPollEvents();

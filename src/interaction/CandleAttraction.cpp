@@ -154,7 +154,7 @@ void CandleAttraction::update(GLFWwindow* window, const Camera& camera,
             };
 
         if (ignitePhase == IgnitePhase::Idle) {
-            if (grasshopperVisible && isCandlePlacedOnAltar()) checkTarget(1, grasshopperPos);
+            if (grasshopperVisible) checkTarget(1, grasshopperPos);
             if (!hasLighter) checkTarget(2, lighterTablePos);
             if (!hasCandle) checkTarget(3, candleTablePos);
             else if (candleLit) checkTarget(5, candleTablePos);

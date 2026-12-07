@@ -25,6 +25,7 @@ uniform vec3 lightPos;
 uniform vec3 viewPos;
 uniform float shadowFarPlane;
 
+uniform vec3 ambientColor;
 uniform float ambientIntensity;
 uniform float emissionIntensity;
 
@@ -116,8 +117,8 @@ void main() {
 
     float visibility = lightVisibility(fromLight, distanceToLight, diff);
 
-    vec3 result = ((ambient + fill) * ambientIntensity + visibility * diffuse) * baseColor + visibility * specular
-                + material.emission * emissionIntensity;
+    vec3 result = ((ambient + fill) * ambientColor * ambientIntensity + visibility * diffuse)
+                * baseColor + visibility * specular + material.emission * emissionIntensity;
 
     // 라이터 또는 촛불이 켜져 있을 때 따뜻한 근거리 조명 합산
     if (torchLit) {

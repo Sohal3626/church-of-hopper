@@ -39,6 +39,7 @@ public:
     [[nodiscard]] glm::vec3 getPosition() const { return position; }
     void setPosition(const glm::vec3& newPos) { position = newPos; } // 충돌 보정된 위치 반영
     [[nodiscard]] float getFov() const { return fov; }
+    [[nodiscard]] glm::vec3 getFront() const { return front; }
 };
 
 #endif //CHURCH_OF_HOPPER_CAMERA_H

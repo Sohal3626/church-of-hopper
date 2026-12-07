@@ -55,7 +55,7 @@ private:
     };
 
     // 안내 문구 HUD
-    HudText textHopper{ L"E: 메뚜기 모형 들기" };
+    HudText textHopper{ L"E: 상호작용" };
     HudText textTakeLighter{ L"E: 라이터 들기" };
     HudText textTakeCandle{ L"E: 양초 들기" };
     HudText textIgnite{ L"E: 불 붙이기" };
