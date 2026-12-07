@@ -25,7 +25,14 @@ const float kF0 = 0.04;
 void main() {
     vec3 N = normalize(Normal);
     vec3 V = normalize(viewPos - FragPos);
-    vec3 L = normalize(lightPos - FragPos);
+    vec3 toLight = lightPos - FragPos;
+    float d = length(toLight);
+    vec3 L = toLight / max(d, 0.0001);
+
+    float attenuation = 1.0 / max(d * d, 0.0001);
+    float mediumT = exp(-0.03 * d);
+
+    vec3 incomingLight = lightColor * lightIntensity * attenuation * mediumT;
 
     // 법선이 관찰자를 향하도록 보정
     if (dot(N, V) < 0.0)
@@ -61,19 +68,9 @@ void main() {
     );
 
     // 유리를 통과하는 색상광
-    vec3 transmission =
-        material.diffuse
-        * lightColor
-        * lightIntensity
-        * tau
-        * (1.0 - fresnel)
-        * (0.15 + backLight * 1.85);
-
+    vec3 transmission = material.diffuse * incomingLight * tau * (1.0 - fresnel) * backLight * 0.5;
     // 표면의 불균일한 밝기
-    float variation =
-        0.90 + 0.10 * sin(
-            p.x + sin(p.y) + sin(p.z)
-        );
+    float variation = 0.90 + 0.10 * sin(p.x + sin(p.y) + sin(p.z));
 
     transmission *= variation;
 
@@ -101,9 +98,7 @@ void main() {
 
     spec *= max(dot(N, L), 0.0);
 
-    vec3 specular =
-        lightColor * lightIntensity
-        * spec * 0.5;
+    vec3 specular = incomingLight * spec * fresnel * 0.05;
 
     // Ambient + emission
     vec3 ambient = material.diffuse * 0.08;
@@ -118,7 +113,7 @@ void main() {
 
     transmissionSpec *= backLight;
 
-    vec3 transmissionHighlight = lightColor * lightIntensity * transmissionSpec * tau * 0.8;
+    vec3 transmissionHighlight = incomingLight * material.diffuse * transmissionSpec * tau * (1.0 - fresnel) * 0.05;
 
     vec3 color = transmission + specular + transmissionHighlight + (reflection + ambient + emission) * ambientIntensity;
 
