@@ -154,7 +154,7 @@ namespace {
 
         glm::vec3 awakenedHopperPos(0.0f);
         float awakenedHopperRotation = 0.0f;
-        constexpr float awakenedHopperScale = 1.5f;
+        constexpr float awakenedHopperScale = 1.0f;
 
         while (!glfwWindowShouldClose(window)) {
             constexpr float volumetricStrength = 3.0f;
@@ -185,8 +185,8 @@ namespace {
                 forward.y = 0.0f;
                 forward = glm::normalize(forward);
                 awakenedHopperPos = camera.getPosition() - forward * 3.5f;
-                awakenedHopperPos.y = 0.0f;
-                awakenedHopperRotation = std::atan2(forward.x, forward.z);
+                awakenedHopperPos.y = 1.5f;
+                awakenedHopperRotation = std::atan2(forward.x, forward.z) + glm::radians(90.0f);
             }
             if (phase == ScenePhase::Transition) {
                 transitionTimer += deltaTime;
