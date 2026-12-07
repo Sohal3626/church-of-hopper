@@ -53,3 +53,14 @@ void Camera::processKeyboard(const CameraMovement direction, const float deltaTi
         break;
     }
 }
+
+void Camera::lookAt(const vec3& target) {
+    const vec3 direction = target - position;
+    if (length(direction) < 0.0001f) return;
+
+    front = normalize(direction);
+    yaw = degrees(atan2(front.z, front.x));
+    pitch = degrees(asin(clamp(front.y, -1.0f, 1.0f)));
+}
+
+void Camera::setLocked(bool locked) { this->locked = locked; }

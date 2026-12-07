@@ -45,6 +45,12 @@ public:
         return triggered;
     }
 
+    [[nodiscard]] bool consumeDoorInteraction() {
+        const bool result = doorInteraction;
+        doorInteraction = false;
+        return result;
+    }
+
 private:
     enum class IgnitePhase {
         Idle,
@@ -60,9 +66,11 @@ private:
     HudText textTakeCandle{ L"E: 양초 들기" };
     HudText textIgnite{ L"E: 불 붙이기" };
     HudText textPlaceCandle{ L"E: 양초 내려놓기" };
+    HudText textDoor{ L"E: 문 열기" };
 
     // 제단 위 초기 위치 및 행렬
     glm::vec3 grasshopperPos{ -3.55f, 1.5f, -0.5f };
+    glm::vec3 doorPos{ 4.45f, 1.5f, -0.5f };
     glm::vec3 candleTablePos{};
     glm::vec3 lighterTablePos{};
     glm::mat4 candleTableModel{ 1.0f };
@@ -76,6 +84,7 @@ private:
     bool lighterLit = false;
     bool candleLit = false;
     bool prevE = false;
+    bool doorInteraction = false;
     bool grasshopperInteraction = false;
 
     IgnitePhase ignitePhase = IgnitePhase::Idle;

@@ -151,13 +151,25 @@ void CandleAttraction::update(GLFWwindow* window, const Camera& camera,
                     activePrompt = promptId;
                 }
             }
-            };
+        };
 
         if (ignitePhase == IgnitePhase::Idle) {
             if (grasshopperVisible) checkTarget(1, grasshopperPos);
             if (!hasLighter) checkTarget(2, lighterTablePos);
             if (!hasCandle) checkTarget(3, candleTablePos);
             else if (candleLit) checkTarget(5, candleTablePos);
+        }
+        glm::vec3 toDoor = doorPos - camera.getPosition();
+        toDoor.y = 0.0f;
+
+        glm::vec3 forward = camera.getFront();
+        forward.y = 0.0f;
+
+        const float doorDistance = glm::length(toDoor);
+
+        if (doorDistance < 1.15f && doorDistance > 0.0001f && glm::length(forward) > 0.0001f) {
+            const float lookScore = glm::dot(glm::normalize(forward), toDoor / doorDistance);
+            if (lookScore > 0.55f) activePrompt = 6;
         }
     }
 
@@ -179,6 +191,8 @@ void CandleAttraction::update(GLFWwindow* window, const Camera& camera,
         }
         else if (activePrompt == 5) {
             hasCandle = false;
+        }else if (activePrompt == 6) {
+            doorInteraction = true;
         }
     }
 
@@ -297,4 +311,5 @@ void CandleAttraction::drawHud(const int screenWidth, const int screenHeight) co
     else if (activePrompt == 3) textTakeCandle.draw(screenWidth, screenHeight, white);
     else if (activePrompt == 4) textIgnite.draw(screenWidth, screenHeight, white);
     else if (activePrompt == 5) textPlaceCandle.draw(screenWidth, screenHeight, white);
+    else if (activePrompt == 6) textDoor.draw(screenWidth, screenHeight, white);
 }

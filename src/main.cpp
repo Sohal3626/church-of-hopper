@@ -157,6 +157,15 @@ namespace {
         constexpr float fadeDuration = 0.8f;
         float screenBrightness = 1.0f;
 
+        float doorShakeTimer = 0.0f;
+
+        int doorAttemptCount = 0;
+        bool cameraLocked = false;
+        float jumpscareTimer = 0.0f;
+
+        glm::vec3 jumpscareStartPos(0.0f);
+        constexpr float doorShakeDuration = 0.4f;
+
         glm::vec3 awakenedHopperPos(0.0f);
         float awakenedHopperRotation = 0.0f;
         constexpr float awakenedHopperScale = 0.8f;
@@ -171,6 +180,10 @@ namespace {
 
             processInput(window, camera, collider, deltaTime);
 
+            if (!cameraLocked) processInput(window, camera, collider, deltaTime);
+            else if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
+
             int width, height;
             glfwGetFramebufferSize(window, &width, &height);
             if (width == 0 || height == 0) {
@@ -180,7 +193,15 @@ namespace {
 
             const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
             const glm::mat4 projection = camera.getProjectionMatrix(aspectRatio);
-            const glm::mat4 view = camera.getViewMatrix();
+            glm::mat4 view = camera.getViewMatrix();
+
+            if (doorShakeTimer > 0.0f) {
+                doorShakeTimer = std::max(0.0f, doorShakeTimer - deltaTime);
+                const float strength = doorShakeTimer / doorShakeDuration;
+                const float shake = std::sin(currentFrame * 65.0f) * strength * 0.025f;
+
+                view = glm::translate(glm::mat4(1.0f), glm::vec3(shake, 0.0f, 0.0f)) * view;
+            }
 
             // 상호작용·애니메이션·조명 상태 한 줄로 업데이트
             attraction.update(window, camera, projection, view, deltaTime, currentFrame);
@@ -194,6 +215,27 @@ namespace {
                 awakenedHopperPos = camera.getPosition() - forward * 2.0f;
                 awakenedHopperPos.y = camera.getPosition().y;
                 awakenedHopperRotation = std::atan2(forward.x, forward.z) + glm::radians(90.0f);
+            }
+            // 킹뚜기 점프스케어 조건
+            if (attraction.consumeDoorInteraction()) {
+                doorShakeTimer = doorShakeDuration;
+
+                if (phase == ScenePhase::Awakened && !cameraLocked) {
+                    doorAttemptCount++;
+
+                    if (doorAttemptCount >= 5) {
+                        cameraLocked = true;
+                        camera.setLocked(true);
+                        jumpscareTimer = 0.0f;
+
+                        glm::vec3 direction = awakenedHopperPos - camera.getPosition();
+                        direction.y = 0.0f;
+                        direction = glm::normalize(direction);
+
+                        awakenedHopperPos = camera.getPosition() + direction * 2.8f;
+                        jumpscareStartPos = awakenedHopperPos;
+                    }
+                }
             }
 
             if (phase == ScenePhase::Transition) {
@@ -213,7 +255,7 @@ namespace {
             const bool darkness = phase == ScenePhase::Darkness || phase == ScenePhase::Transition;
             const bool awakened = phase == ScenePhase::Awakened;
 
-            if (awakened) {
+            if (awakened && !cameraLocked) {
                 const Frustum frustum(projection * view);
 
                 if (!frustum.containsPoint(awakenedHopperPos)) {
@@ -231,6 +273,43 @@ namespace {
                         awakenedHopperRotation = std::atan2(direction.x, direction.z) + glm::radians(90.0f);
                     }
                 }
+            }
+            // 킹뚜기 점프스케어
+            if (cameraLocked) {
+                jumpscareTimer += deltaTime;
+                camera.lookAt(jumpscareStartPos);
+
+                const glm::vec3 direction = camera.getFront();
+                const glm::vec3 targetPos = camera.getPosition() + direction * 1.5f;
+
+                view = camera.getViewMatrix();
+                screenBrightness = 1.0f;
+
+                // 눈 깜빡임
+                const auto blink = [&](float start, float duration) {
+                    const float t = (jumpscareTimer - start) / duration;
+                    if (t >= 0.0f && t <= 1.0f)
+                        screenBrightness = 1.0f - std::sin(glm::radians(180.0f) * t);
+                };
+
+                blink(0.4f, 0.4f);
+                blink(1.1f, 0.35f);
+                blink(1.6f, 0.3f);
+                blink(3.35f, 0.3f);
+
+                // 점프스케어
+                if (jumpscareTimer >= 3.5f) {
+                    const float t = glm::clamp((jumpscareTimer - 3.5f) / 0.2f, 0.0f, 1.0f);
+
+                    awakenedHopperPos = glm::mix(jumpscareStartPos, targetPos, t);
+
+                    const float shake = std::sin(currentFrame * 100.0f) * 0.04f;
+                    view = glm::translate(glm::mat4(1.0f), glm::vec3(shake, 0.0f, 0.0f)) * view;
+
+                    screenBrightness *= 1.0f - glm::smoothstep(0.7f, 1.0f, t);
+                }
+
+                if (jumpscareTimer >= 5.0f) glfwSetWindowShouldClose(window, GLFW_TRUE);
             }
 
             const float sceneAmbient = darkness ? 0.0f : awakened ? 0.3f : 1.0f;
@@ -268,7 +347,8 @@ namespace {
             glass_shader.setFloat("lightIntensity", sceneIntensity);
             glass_shader.setVec3("lightColor", sceneLightColor);
 
-            if (attraction.isGrasshopperVisible() || phase == ScenePhase::Transition || awakened) {
+            const bool hopperHidden = cameraLocked && jumpscareTimer >= 1.75f && jumpscareTimer < 3.5f;
+            if (!hopperHidden && (attraction.isGrasshopperVisible() || phase == ScenePhase::Transition || awakened)) {
                 Shader& grasshopperShader = awakened ? grasshopperDefault : grasshopperMarvel;
 
                 const glm::vec3 hopperPos = awakened ? awakenedHopperPos : attraction.getGrasshopperPos();

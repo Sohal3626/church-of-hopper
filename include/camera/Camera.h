@@ -27,7 +27,8 @@ class Camera {
     glm::vec3 up{ 0.0f, 1.0f, 0.0f };
 
     float mouseSensitivity = 0.1f;
-    float moveSpeed = 5.0f;
+    float moveSpeed = 3.0f;
+    bool locked = false;
 
 public:
     void processKeyboard(CameraMovement direction, float deltaTime);
@@ -40,6 +41,9 @@ public:
     void setPosition(const glm::vec3& newPos) { position = newPos; } // 충돌 보정된 위치 반영
     [[nodiscard]] float getFov() const { return fov; }
     [[nodiscard]] glm::vec3 getFront() const { return front; }
+
+    void lookAt(const glm::vec3& target);
+    void setLocked(bool locked);
 };
 
 #endif //CHURCH_OF_HOPPER_CAMERA_H
