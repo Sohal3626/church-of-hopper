@@ -159,9 +159,9 @@ namespace {
 
         glm::vec3 awakenedHopperPos(0.0f);
         float awakenedHopperRotation = 0.0f;
-        constexpr float awakenedHopperScale = 0.7f;
+        constexpr float awakenedHopperScale = 0.8f;
         constexpr float hopperMoveSpeed = 3.0f;
-        constexpr float hopperStopDistance = 1.4;
+        constexpr float hopperStopDistance = 1.2;
 
         while (!glfwWindowShouldClose(window)) {
             constexpr float volumetricStrength = 3.0f;
@@ -192,7 +192,7 @@ namespace {
                 forward.y = 0.0f;
                 forward = glm::normalize(forward);
                 awakenedHopperPos = camera.getPosition() - forward * 2.0f;
-                awakenedHopperPos.y = 1.5f;
+                awakenedHopperPos.y = camera.getPosition().y;
                 awakenedHopperRotation = std::atan2(forward.x, forward.z) + glm::radians(90.0f);
             }
 
@@ -226,6 +226,8 @@ namespace {
                         const float step = std::min(hopperMoveSpeed * deltaTime, distance - hopperStopDistance);
 
                         awakenedHopperPos += direction * step;
+                        awakenedHopperPos.y = glm::mix(awakenedHopperPos.y, camera.getPosition().y,
+                            glm::clamp(deltaTime * 3.0f, 0.0f, 1.0f));
                         awakenedHopperRotation = std::atan2(direction.x, direction.z) + glm::radians(90.0f);
                     }
                 }
