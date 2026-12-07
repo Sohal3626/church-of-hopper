@@ -37,6 +37,14 @@ public:
     [[nodiscard]] const glm::vec3& getActiveTorchPos() const { return activeTorchPos; }
     [[nodiscard]] float getTorchIntensity() const { return torchIntensity; }
 
+    // 재단 위에 양초가 있는지 확인
+    [[nodiscard]] bool isCandlePlacedOnAltar() const {return !hasCandle && candleLit; }
+    [[nodiscard]] bool consumeGrasshopperInteraction() {
+        const bool triggered = grasshopperInteraction;
+        grasshopperInteraction = false;
+        return triggered;
+    }
+
 private:
     enum class IgnitePhase {
         Idle,
@@ -47,10 +55,11 @@ private:
     };
 
     // 안내 문구 HUD
-    HudText textHopper{ L"e:상호작용" };
-    HudText textTakeLighter{ L"e: 라이터 챙기기" };
-    HudText textTakeCandle{ L"e: 양초 챙기기" };
-    HudText textIgnite{ L"e: 불 붙이기" };
+    HudText textHopper{ L"E: 메뚜기 모형 들기" };
+    HudText textTakeLighter{ L"E: 라이터 들기" };
+    HudText textTakeCandle{ L"E: 양초 들기" };
+    HudText textIgnite{ L"E: 불 붙이기" };
+    HudText textPlaceCandle{ L"E: 양초 내려놓기" };
 
     // 제단 위 초기 위치 및 행렬
     glm::vec3 grasshopperPos{ -3.55f, 1.5f, -0.5f };
@@ -67,6 +76,7 @@ private:
     bool lighterLit = false;
     bool candleLit = false;
     bool prevE = false;
+    bool grasshopperInteraction = false;
 
     IgnitePhase ignitePhase = IgnitePhase::Idle;
     float igniteTimer = 0.0f;

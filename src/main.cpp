@@ -143,7 +143,7 @@ namespace {
         collider.addMesh(altarMesh, altarModel); // 제단 메시도 충돌 계산에 등록
         camera.setPosition(collider.resolveMovement(camera.getPosition(), camera.getPosition(), 0.0f));
 
-        bool useMarvel = false;
+        bool useMarvel = true;
         bool prevM = false;
 
         while (!glfwWindowShouldClose(window)) {

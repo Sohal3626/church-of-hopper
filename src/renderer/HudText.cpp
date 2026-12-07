@@ -10,7 +10,16 @@
 #include <windows.h>
 #endif
 
-#include <cstring>
+#include "renderer/HudText.h"
+
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -107,102 +116,108 @@ void HudText::initQuadAndShader() {
     glBindVertexArray(0);
 }
 
+
 void HudText::createTextTexture(const std::wstring& text) {
-#ifdef _WIN32
-    HDC hdc = CreateCompatibleDC(nullptr);
-    HFONT hFont = CreateFontW(
-        34, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-        HANGUL_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"맑은 고딕"
-    );
-    auto oldFont = static_cast<HFONT>(SelectObject(hdc, hFont));
+    FT_Library ft;
+    if (FT_Init_FreeType(&ft)) throw std::runtime_error("FreeType init failed");
 
-    RECT calcRect{ 0, 0, 0, 0 };
-    DrawTextW(hdc, text.c_str(), -1, &calcRect, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+    const std::string fontPath = std::string(PROJECT_SOURCE_DIR) + "/data/fonts/NotoSansKR.ttf";
 
-    texWidth = (calcRect.right - calcRect.left) + 24;
-    texHeight = (calcRect.bottom - calcRect.top) + 16;
-
-    BITMAPINFO bmi{};
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = texWidth;
-    bmi.bmiHeader.biHeight = texHeight; // 양수 = Bottom-Up (OpenGL 텍스처 좌표계와 일치)
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    void* dibBits = nullptr;
-    HBITMAP hBmp = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &dibBits, nullptr, 0);
-    auto oldBmp = static_cast<HBITMAP>(SelectObject(hdc, hBmp));
-
-    std::memset(dibBits, 0, static_cast<size_t>(texWidth) * texHeight * 4);
-    SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(255, 255, 255));
-
-    RECT drawRect{ 0, 0, texWidth, texHeight };
-    DrawTextW(hdc, text.c_str(), -1, &drawRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    GdiFlush();
-
-    std::vector<uint8_t> rgba(static_cast<size_t>(texWidth) * texHeight * 4, 255);
-    const auto* src = static_cast<const uint8_t*>(dibBits);
-    for (int i = 0; i < texWidth * texHeight; ++i) {
-        rgba[i * 4 + 0] = 255;
-        rgba[i * 4 + 1] = 255;
-        rgba[i * 4 + 2] = 255;
-        rgba[i * 4 + 3] = src[i * 4]; // 안티앨리어싱된 밝기 값을 알파 채널로 변환
+    FT_Face face;
+    if (FT_New_Face(ft, fontPath.c_str(), 0, &face)) {
+        FT_Done_FreeType(ft);
+        throw std::runtime_error("Font load failed: " + fontPath);
     }
 
-    SelectObject(hdc, oldBmp);
-    SelectObject(hdc, oldFont);
-    DeleteObject(hBmp);
-    DeleteObject(hFont);
-    DeleteDC(hdc);
-#else
-    // 비-Windows 환경용 16x16 비트맵 폴백 ('e:상호작용')
-    static const uint16_t glyphs[6][16] = {
-        { 0x0000,0x0000,0x0000,0x0000,0x07E0,0x1FF8,0x381C,0x300C,0x3FFC,0x3FFC,0x3000,0x381C,0x1FF8,0x07E0,0x0000,0x0000 }, // e
-        { 0x0000,0x0000,0x0000,0x0180,0x0180,0x0180,0x0000,0x0000,0x0000,0x0000,0x0180,0x0180,0x0180,0x0000,0x0000,0x0000 }, // :
-        { 0x0408,0x0408,0x0E08,0x0E0E,0x1B0E,0x1B08,0x3188,0x60C8,0x0008,0x07E0,0x1FF8,0x381C,0x300C,0x381C,0x1FF8,0x07E0 }, // 상
-        { 0x0380,0x0380,0x3FFE,0x3FFE,0x07C0,0x1FF0,0x3838,0x3838,0x1FF0,0x07C0,0x0180,0x0180,0x7FFE,0x7FFE,0x0000,0x0000 }, // 호
-        { 0x3FC8,0x3FC8,0x0308,0x0788,0x0CC8,0x186E,0x303E,0x6018,0x0008,0x0FFC,0x0FFC,0x001C,0x001C,0x001C,0x001C,0x001C }, // 작
-        { 0x07E0,0x1FF8,0x381C,0x300C,0x381C,0x1FF8,0x07E0,0x0420,0x0420,0x7FFE,0x7FFE,0x0000,0x07E0,0x1FF8,0x1FF8,0x07E0 }  // 용
-    };
-    const int scale = 2;
-    const int charStep = 18 * scale;
-    texWidth = 6 * charStep + 16;
-    texHeight = 16 * scale + 16;
+    if (FT_Set_Pixel_Sizes(face, 0, 34)) {
+        FT_Done_Face(face);
+        FT_Done_FreeType(ft);
+        throw std::runtime_error("Font size setup failed");
+    }
+
+    // 문자열 크기 계산
+    int penX = 0;
+    int minX = 0;
+    int maxX = 0;
+    int ascent = 0;
+    int descent = 0;
+
+    for (const wchar_t ch : text) {
+        if (FT_Load_Char(face, ch, FT_LOAD_RENDER)) continue;
+
+        const auto g = face->glyph;
+        minX = std::min(minX, penX + g->bitmap_left);
+        maxX = std::max(maxX, penX + g->bitmap_left + static_cast<int>(g->bitmap.width));
+        ascent = std::max(ascent, g->bitmap_top);
+        descent = std::max(descent, static_cast<int>(g->bitmap.rows) - g->bitmap_top);
+
+        penX += static_cast<int>(g->advance.x >> 6);
+    }
+
+    maxX = std::max(maxX, penX);
+
+    texWidth = maxX - minX + 24;
+    texHeight = ascent + descent + 16;
+
     std::vector<uint8_t> rgba(static_cast<size_t>(texWidth) * texHeight * 4, 0);
 
-    for (int c = 0; c < 6; ++c) {
-        for (int row = 0; row < 16; ++row) {
-            uint16_t bits = glyphs[c][row];
-            for (int col = 0; col < 16; ++col) {
-                if ((bits & (0x8000 >> col)) == 0) continue;
-                for (int sy = 0; sy < scale; ++sy) {
-                    for (int sx = 0; sx < scale; ++sx) {
-                        int px = 8 + c * charStep + col * scale + sx;
-                        int py = texHeight - 8 - (row * scale + sy) - 1;
-                        size_t idx = (static_cast<size_t>(py) * texWidth + px) * 4;
-                        rgba[idx + 0] = 255;
-                        rgba[idx + 1] = 255;
-                        rgba[idx + 2] = 255;
-                        rgba[idx + 3] = 255;
-                    }
-                }
+    // 글자 비트맵을 하나의 텍스처로 합성
+    penX = 12 - minX;
+    const int baseline = 8 + ascent;
+
+    for (const wchar_t ch : text) {
+        if (FT_Load_Char(face, ch, FT_LOAD_RENDER)) continue;
+
+        const auto g = face->glyph;
+        const auto& bitmap = g->bitmap;
+
+        int offsetX = penX + g->bitmap_left;
+        int offsetY = baseline - g->bitmap_top;
+
+        for (int row = 0;
+             row < static_cast<int>(bitmap.rows); ++row) {
+            for (int col = 0; col < static_cast<int>(bitmap.width); ++col) {
+
+                int px = offsetX + col;
+                int py = texHeight - 1 - (offsetY + row);
+
+                if (px < 0 || px >= texWidth || py < 0 || py >= texHeight) continue;
+
+                uint8_t alpha = bitmap.buffer[row * bitmap.pitch + col];
+
+                const size_t idx = (static_cast<size_t>(py) * texWidth + px) * 4;
+
+                rgba[idx + 0] = 255;
+                rgba[idx + 1] = 255;
+                rgba[idx + 2] = 255;
+                rgba[idx + 3] = std::max(rgba[idx + 3], alpha);
             }
         }
-    }
-#endif
 
+        penX += static_cast<int>(g->advance.x >> 6);
+    }
+
+    FT_Done_Face(face);
+    FT_Done_FreeType(ft);
+
+    // OpenGL 텍스처 생성
     glGenTextures(1, &textureID);
     glBindTexture(GL_TEXTURE_2D, textureID);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, texWidth, texHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+
+    glTexImage2D(
+        GL_TEXTURE_2D, 0, GL_RGBA8,
+        texWidth, texHeight, 0,
+        GL_RGBA, GL_UNSIGNED_BYTE, rgba.data()
+    );
+
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
     glBindTexture(GL_TEXTURE_2D, 0);
 }
+
 
 void HudText::draw(int screenWidth, int screenHeight, const glm::vec3& color) const {
     if (textureID == 0 || screenWidth <= 0 || screenHeight <= 0) return;

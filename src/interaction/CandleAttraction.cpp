@@ -153,28 +153,35 @@ void CandleAttraction::update(GLFWwindow* window, const Camera& camera,
             }
             };
 
-        if (grasshopperVisible) checkTarget(1, grasshopperPos);
-        if (!hasLighter)        checkTarget(2, lighterTablePos);
-        if (!hasCandle)         checkTarget(3, candleTablePos);
+        if (ignitePhase == IgnitePhase::Idle) {
+            if (grasshopperVisible && isCandlePlacedOnAltar()) checkTarget(1, grasshopperPos);
+            if (!hasLighter) checkTarget(2, lighterTablePos);
+            if (!hasCandle) checkTarget(3, candleTablePos);
+            else if (candleLit) checkTarget(5, candleTablePos);
+        }
     }
 
     // 2. E키 입력 처리
     bool currentE = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
+
     if (currentE && !prevE) {
         if (activePrompt == 1) {
-            grasshopperVisible = false;
+            if (isCandlePlacedOnAltar()) {
+                grasshopperInteraction = true;
+                grasshopperVisible = false;
+            }
         }
-        else if (activePrompt == 2) {
-            hasLighter = true;
-        }
-        else if (activePrompt == 3) {
-            hasCandle = true;
-        }
+        else if (activePrompt == 2) hasLighter = true;
+        else if (activePrompt == 3) hasCandle = true;
         else if (activePrompt == 4) {
             ignitePhase = IgnitePhase::IgnitingLighter;
             igniteTimer = 0.0f;
         }
+        else if (activePrompt == 5) {
+            hasCandle = false;
+        }
     }
+
     prevE = currentE;
 
     // 3. 1인칭 양손 뷰모델 애니메이션 갱신
@@ -283,10 +290,11 @@ void CandleAttraction::drawFlame(const glm::mat4& projection, const glm::mat4& v
     glBindVertexArray(0);
 }
 
-void CandleAttraction::drawHud(int screenWidth, int screenHeight) const {
-    const glm::vec3 white(1.0f, 1.0f, 1.0f);
-    if (activePrompt == 1)      textHopper.draw(screenWidth, screenHeight, white);
+void CandleAttraction::drawHud(const int screenWidth, const int screenHeight) const {
+    constexpr glm::vec3 white(1.0f, 1.0f, 1.0f);
+    if (activePrompt == 1) textHopper.draw(screenWidth, screenHeight, white);
     else if (activePrompt == 2) textTakeLighter.draw(screenWidth, screenHeight, white);
     else if (activePrompt == 3) textTakeCandle.draw(screenWidth, screenHeight, white);
     else if (activePrompt == 4) textIgnite.draw(screenWidth, screenHeight, white);
+    else if (activePrompt == 5) textPlaceCandle.draw(screenWidth, screenHeight, white);
 }
