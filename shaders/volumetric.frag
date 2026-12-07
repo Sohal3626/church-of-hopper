@@ -56,6 +56,10 @@ vec3 getGlassTransmittance(vec3 lightToSample, float distanceToLight) {
 
 void main() {
     vec3 color = texture(sceneColor, TexCoords).rgb;
+    if (length(lightColor) < 0.0001) {
+            FragColor = vec4(color, 1.0);
+            return;
+        }
     float depth = texture(sceneDepth, TexCoords).r;
 
     vec3 worldPos = reconstructWorldPosition(TexCoords, depth);

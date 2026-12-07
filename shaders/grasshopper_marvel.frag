@@ -11,6 +11,13 @@ uniform vec3 lightPos;
 uniform vec3 viewPos;
 uniform float shadowFarPlane;
 
+uniform float ambientIntensity;
+
+uniform bool torchLit;
+uniform vec3 torchPos;
+uniform vec3 torchColor;
+uniform float torchIntensity;
+
 // Coloured Shadow Mapping (docs/color_shadow.md)
 uniform samplerCube transmissionMap;  // unit 4: RGB = tau * Kd, A = distance(light, glass) / far
 uniform int useTransmission;          // 0: no transmission map, T = 1 (plain white light)
@@ -97,8 +104,17 @@ void main() {
     vec3 environment = mix(vec3(0.10), vec3(0.65), reflectionFactor);
     vec3 reflection = environment * fresnel * 0.5;
 
-    vec3 result = (ambient + fill + visibility * diffuse) * albedo;
-    result += visibility * specular + fillSpecular + reflection;
+    vec3 result = ((ambient + fill) * ambientIntensity + visibility * diffuse) * albedo;
+    result += visibility * specular + (fillSpecular + reflection) * ambientIntensity;
+
+    if (torchLit) {
+        vec3 toTorch = torchPos - FragPos;
+        float distTorch = length(toTorch);
+        vec3 torchDir = toTorch / max(distTorch, 0.0001);
+        float diffTorch = max(dot(norm, torchDir), 0.0);
+        float attenuation = 1.0 / (1.0 + 0.9 * distTorch + 2.2 * distTorch * distTorch);
+        result += diffTorch * torchColor * torchIntensity * attenuation * albedo;
+    }
 
     FragColor = vec4(result, 1.0);
 }

@@ -25,6 +25,9 @@ uniform vec3 lightPos;
 uniform vec3 viewPos;
 uniform float shadowFarPlane;
 
+uniform float ambientIntensity;
+uniform float emissionIntensity;
+
 // Coloured Shadow Mapping (docs/color_shadow.md)
 uniform samplerCube transmissionMap;  // unit 4: RGB = tau * Kd, A = distance(light, glass) / far
 uniform int useTransmission;          // 0: no transmission map, T = 1 (plain white light)
@@ -113,9 +116,8 @@ void main() {
 
     float visibility = lightVisibility(fromLight, distanceToLight, diff);
 
-    vec3 result = (ambient + fill + visibility * diffuse) * baseColor
-                + visibility * specular
-                + material.emission;
+    vec3 result = ((ambient + fill) * ambientIntensity + visibility * diffuse) * baseColor + visibility * specular
+                + material.emission * emissionIntensity;
 
     // 라이터 또는 촛불이 켜져 있을 때 따뜻한 근거리 조명 합산
     if (torchLit) {

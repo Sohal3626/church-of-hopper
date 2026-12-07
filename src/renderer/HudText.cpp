@@ -121,7 +121,7 @@ void HudText::createTextTexture(const std::wstring& text) {
     FT_Library ft;
     if (FT_Init_FreeType(&ft)) throw std::runtime_error("FreeType init failed");
 
-    const std::string fontPath = std::string(PROJECT_SOURCE_DIR) + "/data/fonts/NotoSansKR.ttf";
+    const std::string fontPath = "/System/Library/Fonts/AppleSDGothicNeo.ttc";
 
     FT_Face face;
     if (FT_New_Face(ft, fontPath.c_str(), 0, &face)) {

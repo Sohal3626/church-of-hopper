@@ -18,6 +18,7 @@ uniform vec3 lightColor;
 uniform float lightIntensity;
 uniform float glassTransmittance;
 uniform vec3 viewPos;
+uniform float ambientIntensity;
 
 const float kF0 = 0.04;
 
@@ -117,20 +118,9 @@ void main() {
 
     transmissionSpec *= backLight;
 
-    vec3 transmissionHighlight =
-        lightColor
-        * lightIntensity
-        * transmissionSpec
-        * tau
-        * 0.8;
+    vec3 transmissionHighlight = lightColor * lightIntensity * transmissionSpec * tau * 0.8;
 
-    vec3 color =
-        transmission
-        + reflection
-        + specular
-        + transmissionHighlight
-        + ambient
-        + emission;
+    vec3 color = transmission + specular + transmissionHighlight + (reflection + ambient + emission) * ambientIntensity;
 
     float baseOpacity = mix(0.98, 0.65, tau);
 

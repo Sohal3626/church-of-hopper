@@ -17,6 +17,13 @@ uniform int useTransmission;          // 0: no transmission map, T = 1 (plain wh
 uniform vec3 lightColor;              // light colour before the glass
 uniform float lightIntensity;         // light intensity
 
+uniform float ambientIntensity;
+
+uniform bool torchLit;
+uniform vec3 torchPos;
+uniform vec3 torchColor;
+uniform float torchIntensity;
+
 // Visibility V: is the point occluded by opaque geometry? (0 = shadow, 1 = lit)
 float lightVisibility(vec3 fromLight, float distanceToLight, float diffuseFactor) {
     if (distanceToLight >= shadowFarPlane || diffuseFactor <= 0.0)
@@ -77,7 +84,15 @@ void main() {
 
     vec4 texColor = texture(texture_diffuse, TexCoords);
 
-    vec3 result = (ambient + fill + visibility * diffuse) * texColor.rgb;
+    vec3 result = ((ambient + fill) * ambientIntensity + visibility * diffuse) * texColor.rgb;
 
+    if (torchLit) {
+        vec3 toTorch = torchPos - FragPos;
+        float distTorch = length(toTorch);
+        vec3 torchDir = toTorch / max(distTorch, 0.0001);
+        float diffTorch = max(dot(norm, torchDir), 0.0);
+        float attenuation = 1.0 / (1.0 + 0.9 * distTorch + 2.2 * distTorch * distTorch);
+        result += diffTorch * torchColor * torchIntensity * attenuation * texColor.rgb;
+    }
     FragColor = vec4(result, texColor.a);
 }

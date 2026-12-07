@@ -4,6 +4,9 @@
 
 #include "camera/CameraControl.h"
 #include <algorithm> // std::min용
+#include <iostream>
+
+using namespace std;
 
 void processInput(GLFWwindow* window, Camera& camera, MeshCollider& collider, const float delta) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
