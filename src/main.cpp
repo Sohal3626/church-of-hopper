@@ -7,6 +7,9 @@
 #include <iostream>
 #include <string>
 #include <filesystem>
+#include <algorithm>
+#include <cmath>
+#include "camera/Frustum.h"
 
 #include "camera/Camera.h"
 #include "camera/CameraControl.h"
@@ -156,7 +159,9 @@ namespace {
 
         glm::vec3 awakenedHopperPos(0.0f);
         float awakenedHopperRotation = 0.0f;
-        constexpr float awakenedHopperScale = 1.0f;
+        constexpr float awakenedHopperScale = 0.7f;
+        constexpr float hopperMoveSpeed = 3.0f;
+        constexpr float hopperStopDistance = 1.4;
 
         while (!glfwWindowShouldClose(window)) {
             constexpr float volumetricStrength = 3.0f;
@@ -207,6 +212,25 @@ namespace {
 
             const bool darkness = phase == ScenePhase::Darkness || phase == ScenePhase::Transition;
             const bool awakened = phase == ScenePhase::Awakened;
+
+            if (awakened) {
+                const Frustum frustum(projection * view);
+
+                if (!frustum.containsPoint(awakenedHopperPos)) {
+                    glm::vec3 toPlayer = camera.getPosition() - awakenedHopperPos;
+                    toPlayer.y = 0.0f;
+
+                    const float distance = glm::length(toPlayer);
+                    if (distance > hopperStopDistance) {
+                        const glm::vec3 direction = toPlayer / distance;
+                        const float step = std::min(hopperMoveSpeed * deltaTime, distance - hopperStopDistance);
+
+                        awakenedHopperPos += direction * step;
+                        awakenedHopperRotation = std::atan2(direction.x, direction.z) + glm::radians(90.0f);
+                    }
+                }
+            }
+
             const float sceneAmbient = darkness ? 0.0f : awakened ? 0.3f : 1.0f;
             const glm::vec3 sceneAmbientColor = awakened ? glm::vec3(1.0f, 0.1f, 0.1f) : glm::vec3(1.0f);
             const float sceneIntensity = darkness ? 0.0f : lightIntensity;
