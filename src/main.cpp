@@ -151,6 +151,8 @@ namespace {
 
         ScenePhase phase = ScenePhase::Normal;
         float transitionTimer = 0.0f;
+        constexpr float fadeDuration = 0.8f;
+        float screenBrightness = 1.0f;
 
         glm::vec3 awakenedHopperPos(0.0f);
         float awakenedHopperRotation = 0.0f;
@@ -188,11 +190,21 @@ namespace {
                 awakenedHopperPos.y = 1.5f;
                 awakenedHopperRotation = std::atan2(forward.x, forward.z) + glm::radians(90.0f);
             }
+
             if (phase == ScenePhase::Transition) {
                 transitionTimer += deltaTime;
-                if (constexpr float transitionDuration = 0.3f; transitionTimer >= transitionDuration)
+                screenBrightness = 1.0f - glm::smoothstep(0.0f, fadeDuration, transitionTimer);
+
+                if (transitionTimer >= fadeDuration) {
                     phase = ScenePhase::Awakened;
+                    transitionTimer = 0.0f;
+                }
             }
+            else if (phase == ScenePhase::Awakened) {
+                transitionTimer += deltaTime;
+                screenBrightness = glm::smoothstep(0.0f, fadeDuration, transitionTimer);
+            }
+
             const bool darkness = phase == ScenePhase::Darkness || phase == ScenePhase::Transition;
             const bool awakened = phase == ScenePhase::Awakened;
             const float sceneAmbient = darkness ? 0.0f : awakened ? 0.3f : 1.0f;
@@ -230,7 +242,7 @@ namespace {
             glass_shader.setFloat("lightIntensity", sceneIntensity);
             glass_shader.setVec3("lightColor", sceneLightColor);
 
-            if (attraction.isGrasshopperVisible() || awakened) {
+            if (attraction.isGrasshopperVisible() || phase == ScenePhase::Transition || awakened) {
                 Shader& grasshopperShader = awakened ? grasshopperDefault : grasshopperMarvel;
 
                 const glm::vec3 hopperPos = awakened ? awakenedHopperPos : attraction.getGrasshopperPos();
@@ -285,15 +297,9 @@ namespace {
 
             const glm::mat4 inverseViewProjection = glm::inverse(projection * view);
             volumetric.render(renderer.getSceneColor(), renderer.getSceneDepth(), inverseViewProjection,
-    camera.getPosition(), shadowMap, lightPos, sceneLightColor * sceneVolumetric);
+                camera.getPosition(), shadowMap, lightPos, sceneLightColor * sceneVolumetric, screenBrightness);
 
             attraction.drawHud(width, height);
-
-            if (phase == ScenePhase::Transition) {
-                glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-                glClear(GL_COLOR_BUFFER_BIT);
-            }
-
             glfwSwapBuffers(window);
             glfwPollEvents();
         }

@@ -12,6 +12,7 @@ uniform vec3 cameraPos;
 uniform vec3 lightPos;
 uniform float shadowFarPlane;
 uniform vec3 lightColor;
+uniform float screenBrightness;
 
 // Coloured Shadow Mapping (docs/color_shadow.md): set by PointShadowMap::bind()/applyUniforms()
 uniform samplerCube transmissionMap;  // unit 4: RGB = tau * Kd, A = distance(light, glass) / far
@@ -57,9 +58,9 @@ vec3 getGlassTransmittance(vec3 lightToSample, float distanceToLight) {
 void main() {
     vec3 color = texture(sceneColor, TexCoords).rgb;
     if (length(lightColor) < 0.0001) {
-            FragColor = vec4(color, 1.0);
-            return;
-        }
+        FragColor = vec4(color * screenBrightness, 1.0);
+        return;
+    }
     float depth = texture(sceneDepth, TexCoords).r;
 
     vec3 worldPos = reconstructWorldPosition(TexCoords, depth);
@@ -89,5 +90,5 @@ void main() {
         transmittance *= exp(-EXTINCTION * stepSize);
     }
 
-    FragColor = vec4(color * transmittance + scattering, 1.0);
+    FragColor = vec4((color * transmittance + scattering) * screenBrightness, 1.0);
 }

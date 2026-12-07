@@ -53,7 +53,7 @@ VolumetricLight::~VolumetricLight() {
 
 void VolumetricLight::render(const GLuint sceneColorTexture, const GLuint sceneDepthTexture,
     const mat4& inverseViewProjection, const vec3& cameraPos, const PointShadowMap& shadowMap,
-    const vec3& lightPos, const vec3& lightColor) const {
+    const vec3& lightPos, const vec3& lightColor, const float screenBrightness) const {
 
     glDisable(GL_DEPTH_TEST);
 
@@ -71,6 +71,7 @@ void VolumetricLight::render(const GLuint sceneColorTexture, const GLuint sceneD
     shader.setVec3("cameraPos", cameraPos);
 
     shader.setVec3("lightColor", lightColor);
+    shader.setFloat("screenBrightness", screenBrightness);
 
     shadowMap.bind();
     shadowMap.applyUniforms(shader, lightPos);
