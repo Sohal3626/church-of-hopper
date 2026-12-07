@@ -58,3 +58,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     glm::glm
     Freetype::Freetype
 )
+
+# MSVC: read source files as UTF-8 (Korean HUD strings break under CP949)
+if(MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE /utf-8)
+endif()

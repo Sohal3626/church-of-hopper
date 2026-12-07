@@ -121,12 +121,27 @@ void HudText::createTextTexture(const std::wstring& text) {
     FT_Library ft;
     if (FT_Init_FreeType(&ft)) throw std::runtime_error("FreeType init failed");
 
-    const std::string fontPath = "/System/Library/Fonts/AppleSDGothicNeo.ttc";
+    // 한글 폰트 후보: 앞에서부터 시도해서 처음 열리는 폰트를 사용
+    std::vector<std::string> fontCandidates = {
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc", // macOS
+    };
+    {
+        // Windows 기본 한글 폰트(맑은 고딕)
+        const char* winDir = std::getenv("WINDIR");
+        const std::string windowsDir = winDir ? winDir : "C:/Windows";
+        fontCandidates.push_back(windowsDir + "/Fonts/malgun.ttf");
+    }
 
-    FT_Face face;
-    if (FT_New_Face(ft, fontPath.c_str(), 0, &face)) {
+    FT_Face face = nullptr;
+    std::string triedPaths;
+    for (const auto& path : fontCandidates) {
+        if (FT_New_Face(ft, path.c_str(), 0, &face) == 0) break;
+        face = nullptr;
+        triedPaths += "\n  " + path;
+    }
+    if (!face) {
         FT_Done_FreeType(ft);
-        throw std::runtime_error("Font load failed: " + fontPath);
+        throw std::runtime_error("Font load failed. Tried:" + triedPaths);
     }
 
     if (FT_Set_Pixel_Sizes(face, 0, 34)) {
