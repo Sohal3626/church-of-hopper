@@ -103,11 +103,8 @@ void main() {
     float diff = max(dot(norm, lightDir), 0.0);
 
     vec3 transmittance = lightTransmittance(fromLight, distanceToLight);
+    vec3 incomingLight = lightColor * lightIntensity * transmittance;
 
-    float attenuation = 1.0 / max(distanceToLight * distanceToLight, 0.0001);
-    float mediumT = exp(-0.03 * distanceToLight);
-
-    vec3 incomingLight = lightColor * lightIntensity * transmittance * attenuation * mediumT;
     vec3 diffuse = diff * incomingLight;
 
     vec3 specular = vec3(0.0);
@@ -125,13 +122,13 @@ void main() {
 
     // 라이터 또는 촛불이 켜져 있을 때 따뜻한 근거리 조명 합산
     if (torchLit) {
-    vec3 toTorch = torchPos - FragPos;
-    float distTorch = length(toTorch);
-    vec3 torchDir = toTorch / max(distTorch, 0.0001);
-    float diffTorch = max(dot(norm, torchDir), 0.0);
-    float torchAttenuation = 1.0 / (1.0 + 0.9 * distTorch + 2.2 * distTorch * distTorch);
-    result += diffTorch * torchColor * torchIntensity * torchAttenuation * baseColor;
-}
+        vec3 toTorch = torchPos - FragPos;
+        float distTorch = length(toTorch);
+        vec3 torchDir = toTorch / max(distTorch, 0.0001);
+        float diffTorch = max(dot(norm, torchDir), 0.0);
+        float attenuation = 1.0 / (1.0 + 0.9 * distTorch + 2.2 * distTorch * distTorch);
+        result += diffTorch * torchColor * torchIntensity * attenuation * baseColor;
+    }
 
     FragColor = vec4(result, alpha);
 }

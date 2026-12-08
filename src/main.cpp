@@ -95,7 +95,7 @@ namespace {
         // - y를 높이면 무늬가 창 쪽(제단 방향) 바닥으로 내려온다.
         constexpr glm::vec3 lightPos{ -10.0f, 10.0f, -0.46f };
         constexpr glm::vec3 lightColor{ 1.0f, 0.95f, 0.85f }; // 유리를 지나기 전의 햇빛 색
-        float lightIntensity = 5000.0f; // 바닥 색 그림자 + 유리 밝기
+        constexpr float lightIntensity = 3.0f; // 바닥 색 그림자 + 유리 밝기
 
         auto glassModel = glm::translate(glm::mat4(1.0f), roseWindowCenter);
         glassModel = glm::rotate(glassModel, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));

@@ -77,10 +77,8 @@ void main() {
 
     vec3 transmittance = lightTransmittance(fromLight, distanceToLight);
 
-    float attenuation = 1.0 / max(distanceToLight * distanceToLight, 0.0001);
-    float mediumT = exp(-0.03 * distanceToLight);
-
-    vec3 diffuse = diff * lightColor * lightIntensity * transmittance * attenuation * mediumT;
+    vec3 diffuse =
+        diff * lightColor * lightIntensity * transmittance;
 
     float visibility = lightVisibility(fromLight, distanceToLight, diff);
 
